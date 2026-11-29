@@ -13,6 +13,10 @@ type Job = {
   description: string | null;
   status: string;
   created_at: string;
+  quoted_amount: number | null;
+  quote_accepted_at: string | null;
+  quote_status: string;
+  payment_status: string;
 };
 
 type CustomerProfile = {
@@ -30,6 +34,8 @@ export default function CustomerDashboard() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [payingJobId, setPayingJobId] = useState<string | null>(null);
+  const [respondingJobId, setRespondingJobId] = useState<string | null>(null);
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [avatarUrl, setAvatarUrl] = useState("");
@@ -55,6 +61,49 @@ export default function CustomerDashboard() {
       }
 
       const user = authData.user;
+
+      // Verify a Paystack payment when the customer returns.
+      const params = new URLSearchParams(window.location.search);
+      const paymentReference =
+        params.get("reference") || params.get("trxref");
+
+      if (paymentReference) {
+        try {
+          const response = await fetch("/api/payments/verify", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              reference: paymentReference,
+            }),
+          });
+
+          const result = await response.json();
+
+          if (active) {
+            if (response.ok && result.status === "success") {
+              setSuccess("Your payment has been confirmed successfully.");
+              window.history.replaceState(
+                {},
+                "",
+                "/customer-dashboard"
+              );
+            } else {
+              setError(
+                result.error ||
+                  "We could not confirm your payment yet. Please refresh this page or contact support."
+              );
+            }
+          }
+        } catch {
+          if (active) {
+            setError(
+              "Payment verification could not be completed. Please refresh this page to try again."
+            );
+          }
+        }
+      }
 
       let { data: profileData, error: profileError } = await supabase
         .from("customer_profiles")
@@ -102,14 +151,16 @@ export default function CustomerDashboard() {
       const { data: jobData, error: jobError } = await supabase
         .from("jobs")
         .select(
-          "id, customer_name, service_category, location, description, status, created_at"
+          "id, customer_name, service_category, location, description, status, created_at, quoted_amount, quote_accepted_at, quote_status, payment_status"
         )
         .eq("customer_id", user.id)
         .order("created_at", { ascending: false });
 
       if (active) {
         if (jobError) {
-          setError("Your profile loaded, but your requests could not be loaded.");
+          setError(
+            "Your profile loaded, but your requests could not be loaded."
+          );
         } else {
           setJobs((jobData || []) as Job[]);
         }
@@ -124,6 +175,93 @@ export default function CustomerDashboard() {
       active = false;
     };
   }, [router]);
+
+  async function handlePayment(jobId: string) {
+    if (payingJobId) return;
+
+    setError("");
+    setSuccess("");
+    setPayingJobId(jobId);
+
+    try {
+      const response = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ jobId }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.authorization_url) {
+        setError(
+          result.error ||
+            "We could not start your payment. Please try again."
+        );
+        setPayingJobId(null);
+        return;
+      }
+
+      window.location.href = result.authorization_url;
+    } catch {
+      setError(
+        "A connection error occurred. Please refresh the page and check your payment status before trying again."
+      );
+      setPayingJobId(null);
+    }
+  }
+
+  async function respondToQuote(
+    jobId: string,
+    decision: "accepted" | "rejected"
+  ) {
+    if (respondingJobId) return;
+
+    setRespondingJobId(jobId);
+    setError("");
+    setSuccess("");
+
+    try {
+      const { error: responseError } = await supabase.rpc(
+        "respond_to_job_quote",
+        {
+          p_job_id: jobId,
+          p_decision: decision,
+        }
+      );
+
+      if (responseError) {
+        setError(responseError.message);
+      } else {
+        setJobs((current) =>
+          current.map((job) =>
+            job.id === jobId
+              ? {
+                  ...job,
+                  quote_status: decision,
+                  quote_accepted_at:
+                    decision === "accepted"
+                      ? new Date().toISOString()
+                      : null,
+                  payment_status: "unpaid",
+                }
+              : job
+          )
+        );
+
+        setSuccess(
+          decision === "accepted"
+            ? "Quote accepted. You can now pay for this service."
+            : "Quote rejected. The technician can submit a revised quote."
+        );
+      }
+    } catch {
+      setError("We could not process your quote decision. Please try again.");
+    } finally {
+      setRespondingJobId(null);
+    }
+  }
 
   async function handleSaveProfile() {
     if (!profile) return;
@@ -165,7 +303,7 @@ export default function CustomerDashboard() {
     setError("");
     setSuccess("");
 
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    const allowedTypes = ["imageFjpeg", "image/png", "image/webp"];
 
     if (!allowedTypes.includes(file.type)) {
       setError("Choose a JPG, PNG, or WebP image.");
@@ -289,6 +427,14 @@ export default function CustomerDashboard() {
     if (value === "assigned") return "assigned";
 
     return "pending";
+  }
+
+  function formatNaira(amount: number) {
+    return new Intl.NumberFormat("en-NG", {
+      style: "currency",
+      currency: "NGN",
+      maximumFractionDigits: 2,
+    }).format(amount);
   }
 
   const activeJobs = jobs.filter(
@@ -587,40 +733,149 @@ export default function CustomerDashboard() {
               </div>
             ) : (
               <div className="jobs-list">
-                {jobs.map((job) => (
-                  <article className="job-card" key={job.id}>
-                    <div className="job-main">
-                      <div className="job-icon">⌂</div>
-                      <div className="job-details">
-                        <h3>{job.service_category}</h3>
-                        <p>Location: {job.location}</p>
-                        <small>
-                          Submitted{" "}
-                          {new Date(job.created_at).toLocaleDateString()}
-                        </small>
-                      </div>
-                    </div>
+                {jobs.map((job) => {
+                  const amount = Number(job.quoted_amount);
+                  const quoteStatus = (
+                    job.quote_status || "not_sent"
+                  ).toLowerCase();
 
-                    <div className="job-status-area">
-                      <span className={`status ${getStatusClass(job.status)}`}>
-                        {getStatus(job.status)}
-                      </span>
-                      <div className="reference">
-                        <span>Reference: {job.id.slice(0, 8)}...</span>
-                        <button onClick={() => copyReference(job.id)}>
-                          Copy
-                        </button>
-                      </div>
-                    </div>
+                  const hasValidQuote =
+                    job.quoted_amount !== null &&
+                    Number.isFinite(amount) &&
+                    amount > 0;
 
-                    <a
-                      className="track-button"
-                      href={`/track-job?reference=${encodeURIComponent(job.id)}`}
-                    >
-                      Track Request →
-                    </a>
-                  </article>
-                ))}
+                  const hasAcceptedQuote =
+                    quoteStatus === "accepted" &&
+                    Boolean(job.quote_accepted_at) &&
+                    hasValidQuote;
+
+                  const awaitingQuoteDecision =
+                    quoteStatus === "sent" &&
+                    !job.quote_accepted_at &&
+                    hasValidQuote;
+
+                  const paymentStatus = (
+                    job.payment_status || "unpaid"
+                  ).toLowerCase();
+
+                  return (
+                    <article className="job-card" key={job.id}>
+                      <div className="job-main">
+                        <div className="job-icon">⌂</div>
+                        <div className="job-details">
+                          <h3>{job.service_category}</h3>
+                          <p>Location: {job.location}</p>
+                          <small>
+                            Submitted{" "}
+                            {new Date(job.created_at).toLocaleDateString()}
+                          </small>
+
+                          {awaitingQuoteDecision && (
+                            <div className="quote-details">
+                              <span>
+                                Technician's Quote — Awaiting Your Decision
+                              </span>
+                              <strong>{formatNaira(amount)}</strong>
+                            </div>
+                          )}
+
+                          {hasAcceptedQuote && (
+                            <div className="quote-details">
+                              <span>Accepted Quote</span>
+                              <strong>{formatNaira(amount)}</strong>
+                            </div>
+                          )}
+
+                          {quoteStatus === "rejected" && (
+                            <div className="quote-details rejected-quote">
+                              <span>Quote Rejected</span>
+                              <small>
+                                Waiting for the technician to submit a revised
+                                quote.
+                              </small>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="job-status-area">
+                        <span
+                          className={`status ${getStatusClass(job.status)}`}
+                        >
+                          {getStatus(job.status)}
+                        </span>
+                        <div className="reference">
+                          <span>Reference: {job.id.slice(0, 8)}...</span>
+                          <button onClick={() => copyReference(job.id)}>
+                            Copy
+                          </button>
+                        </div>
+                        {paymentStatus === "paid" && (
+                          <span className="paid-label">
+                            Payment Confirmed
+                          </span>
+                        )}
+                        {paymentStatus === "pending" && (
+                          <span className="pending-payment-label">
+                            Payment Processing
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="job-actions">
+                        {awaitingQuoteDecision && (
+                          <>
+                            <button
+                              className="accept-quote-button"
+                              onClick={() =>
+                                respondToQuote(job.id, "accepted")
+                              }
+                              disabled={respondingJobId !== null}
+                            >
+                              {respondingJobId === job.id
+                                ? "Please wait..."
+                                : "Accept Quote"}
+                            </button>
+
+                            <button
+                              className="reject-quote-button"
+                              onClick={() =>
+                                respondToQuote(job.id, "rejected")
+                              }
+                              disabled={respondingJobId !== null}
+                            >
+                              Reject Quote
+                            </button>
+                          </>
+                        )}
+
+                        {hasAcceptedQuote && paymentStatus !== "paid" && (
+                          <button
+                            className="pay-button"
+                            onClick={() => handlePayment(job.id)}
+                            disabled={
+                              paymentStatus === "pending" ||
+                              payingJobId !== null
+                            }
+                          >
+                            {payingJobId === job.id
+                              ? "Connecting..."
+                              : paymentStatus === "pending"
+                                ? "Payment Pending"
+                                : "Pay Now"}
+                          </button>
+                        )}
+
+                        <a
+                          className="track-button"
+                          href={`/track-job?reference=${encodeURIComponent(job.id)}`}
+                        >
+                          Track Request →
+                        </a>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -1205,6 +1460,33 @@ export default function CustomerDashboard() {
           font-size: 10px;
         }
 
+        .quote-details {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          margin-top: 10px;
+        }
+
+        .quote-details span {
+          color: #7f8da0;
+          font-size: 10px;
+        }
+
+        .quote-details strong {
+          color: #173e6c;
+          font-size: 14px;
+        }
+
+        .rejected-quote span {
+          color: #b42318;
+          font-weight: bold;
+        }
+
+        .rejected-quote small {
+          color: #7f8da0;
+          line-height: 1.5;
+        }
+
         .job-status-area {
           text-align: center;
         }
@@ -1254,6 +1536,86 @@ export default function CustomerDashboard() {
           cursor: pointer;
           font-size: 9px;
           font-weight: bold;
+        }
+
+        .paid-label,
+        .pending-payment-label {
+          display: block;
+          margin-top: 8px;
+          font-size: 10px;
+          font-weight: bold;
+        }
+
+        .paid-label {
+          color: #25834f;
+        }
+
+        .pending-payment-label {
+          color: #b9781e;
+        }
+
+        .job-actions {
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+
+        .accept-quote-button,
+        .reject-quote-button {
+          border: 0;
+          border-radius: 7px;
+          padding: 11px 15px;
+          font-size: 11px;
+          font-weight: bold;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+
+        .accept-quote-button {
+          background: #16834a;
+          color: white;
+        }
+
+        .accept-quote-button:hover {
+          background: #116b3b;
+        }
+
+        .reject-quote-button {
+          background: #fff0ef;
+          color: #b42318;
+        }
+
+        .reject-quote-button:hover {
+          background: #ffe0dd;
+        }
+
+        .accept-quote-button:disabled,
+        .reject-quote-button:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .pay-button {
+          border: 0;
+          border-radius: 7px;
+          padding: 11px 15px;
+          background: #1762bd;
+          color: white;
+          font-size: 11px;
+          font-weight: bold;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+
+        .pay-button:hover {
+          background: #104d96;
+        }
+
+        .pay-button:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
         }
 
         .track-button {
@@ -1429,6 +1791,10 @@ export default function CustomerDashboard() {
 
           .job-status-area {
             text-align: left;
+          }
+
+          .job-actions {
+            justify-content: flex-start;
           }
 
           .footer {

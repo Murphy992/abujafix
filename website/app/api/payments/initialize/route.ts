@@ -25,7 +25,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const jobId =
       typeof body.jobId === "string" ? body.jobId.trim() : "";
-
+    console.log("PAYMENT DEBUG:", {
+  authenticatedUserId: user.id,
+  requestedJobId: jobId,
+});
     if (!jobId) {
       return NextResponse.json(
         { error: "A valid job ID is required." },
@@ -33,20 +36,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: job, error: jobError } = await supabaseAdmin
-      .from("jobs")
-      .select("id, customer_id, quoted_amount, quote_accepted_at, payment_status")
-      .eq("id", jobId)
-      .eq("customer_id", user.id)
-      .maybeSingle();
+   
 
-    if (jobError || !job) {
-      return NextResponse.json(
-        { error: "Job not found or access denied." },
-        { status: 404 }
-      );
-    }
+const { data: job, error: jobError } = await supabaseAdmin
+  .from("jobs")
+  .select("id, customer_id, quoted_amount, quote_accepted_at, payment_status")
+  .eq("id", jobId)
+  .eq("customer_id", user.id)
+  .maybeSingle();
 
+console.log("JOB LOOKUP DEBUG:", {
+  found: !!job,
+  error: jobError?.message ?? null,
+  customerMatch: job?.customer_id === user.id,
+});
+
+if (jobError || !job) {
+  console.error("Job lookup failed:", jobError);
+
+  return NextResponse.json(
+    { error: "Job not found or access denied." },
+    { status: 404 }
+  );
+}
+
+  
     if (!job.quote_accepted_at) {
       return NextResponse.json(
         { error: "Please accept the technician's quote before paying." },
@@ -192,28 +206,14 @@ export async function POST(request: NextRequest) {
       reference,
     });
   } catch (error) {
-    console.error("Payment initialization error:", error);
+  console.error("Payment initialization error:", error);
 
-    if (reference) {
-      await supabaseAdmin
-        .from("payments")
-        .update({ status: "failed" })
-        .eq("reference", reference)
-        .eq("status", "pending");
+  // Keep the payment pending when the outcome is uncertain.
+  // It can be reconciled through payment verification or webhook.
 
-      await supabaseAdmin
-        .from("jobs")
-        .update({
-          payment_status: "failed",
-          payment_reference: null,
-        })
-        .eq("payment_reference", reference)
-        .eq("payment_status", "pending");
-    }
-
-    return NextResponse.json(
-      { error: "An unexpected payment error occurred." },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json(
+    { error: "Payment initialization could not be confirmed. Please check your payment status before trying again." },
+    { status: 500 }
+  );
+}
 }
