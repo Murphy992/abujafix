@@ -121,7 +121,7 @@ export default function AdminPage() {
 
     setWithdrawals((data ?? []) as Withdrawal[]);
 
-    // Clear revealed details whenever the withdrawal list is refreshed.
+    // Clear revealed bank details whenever the list is refreshed.
     setRevealedWithdrawalIds(new Set());
     setRevealedBankDetails({});
   }
@@ -310,6 +310,21 @@ export default function AdminPage() {
     withdrawalId: string,
     action: "approve" | "reject" | "processing" | "paid"
   ) {
+    // Require a rejection reason for every rejection action.
+    if (action === "reject") {
+      const note = rejectionNotes[withdrawalId]?.trim();
+
+      if (!note) {
+        setMessage("Enter a rejection reason before rejecting this withdrawal.");
+        return;
+      }
+
+      if (note.length < 5) {
+        setMessage("Please provide a more detailed rejection reason (at least 5 characters).");
+        return;
+      }
+    }
+
     setWithdrawalActionId(withdrawalId);
     setMessage("");
 
@@ -326,8 +341,7 @@ export default function AdminPage() {
           "reject_technician_withdrawal",
           {
             p_withdrawal_id: withdrawalId,
-            p_admin_note:
-              rejectionNotes[withdrawalId]?.trim() || null,
+            p_admin_note: rejectionNotes[withdrawalId].trim(),
           }
         );
       } else if (action === "processing") {
@@ -362,12 +376,28 @@ export default function AdminPage() {
 
       const successMessages = {
         approve: "Withdrawal approved successfully.",
-        reject: "Withdrawal rejected and reserved funds released.",
+        reject: "Withdrawal rejected. The reason was saved and reserved funds were released.",
         processing: "Withdrawal moved into processing.",
         paid: "Payment recorded successfully.",
       };
 
       setMessage(successMessages[action]);
+
+      if (action === "reject") {
+        setRejectionNotes((current) => {
+          const next = { ...current };
+          delete next[withdrawalId];
+          return next;
+        });
+      }
+
+      if (action === "paid") {
+        setTransferReferences((current) => {
+          const next = { ...current };
+          delete next[withdrawalId];
+          return next;
+        });
+      }
 
       await loadWithdrawals();
     } catch {
@@ -766,6 +796,10 @@ export default function AdminPage() {
                 const bankDetails =
                   revealedBankDetails[withdrawal.id];
 
+                const canReject =
+                  withdrawal.status === "pending" ||
+                  withdrawal.status === "approved";
+
                 return (
                   <div
                     className="item withdrawalItem"
@@ -846,10 +880,10 @@ export default function AdminPage() {
                     </p>
 
                     {withdrawal.admin_note && (
-                      <p>
-                        <strong>Admin note:</strong>{" "}
-                        {withdrawal.admin_note}
-                      </p>
+                      <div className="adminNote">
+                        <strong>Admin note:</strong>
+                        <p>{withdrawal.admin_note}</p>
+                      </div>
                     )}
 
                     {withdrawal.transaction_reference && (
@@ -857,6 +891,27 @@ export default function AdminPage() {
                         <strong>Transfer reference:</strong>{" "}
                         {withdrawal.transaction_reference}
                       </p>
+                    )}
+
+                    {canReject && (
+                      <div className="rejectionNoteBox">
+                        <label>
+                          Rejection reason
+                          <span className="requiredText"> (required before rejecting)</span>
+                        </label>
+
+                        <textarea
+                          value={rejectionNotes[withdrawal.id] ?? ""}
+                          onChange={(e) =>
+                            setRejectionNotes((current) => ({
+                              ...current,
+                              [withdrawal.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Explain why this withdrawal is being rejected."
+                          rows={3}
+                        />
+                      </div>
                     )}
 
                     {withdrawal.status === "pending" && (
@@ -1021,7 +1076,7 @@ export default function AdminPage() {
           font-weight: 600;
         }
 
-        input, select {
+        input, select, textarea {
           width: 100%;
           box-sizing: border-box;
           padding: 13px;
@@ -1030,6 +1085,12 @@ export default function AdminPage() {
           font-size: 15px;
           background: white;
           color: #12345a;
+        }
+
+        textarea {
+          resize: vertical;
+          font-family: inherit;
+          line-height: 1.5;
         }
 
         button {
@@ -1171,6 +1232,36 @@ export default function AdminPage() {
         .revealButton {
           background: #475569;
           margin-top: 5px;
+        }
+
+        .rejectionNoteBox {
+          margin-top: 18px;
+          padding: 14px;
+          background: #fff7f7;
+          border: 1px solid #fecaca;
+          border-radius: 8px;
+        }
+
+        .rejectionNoteBox label {
+          margin-top: 0;
+        }
+
+        .requiredText {
+          color: #dc3545;
+          font-size: 12px;
+          font-weight: normal;
+        }
+
+        .adminNote {
+          background: #f1f5f9;
+          border-left: 4px solid #64748b;
+          padding: 10px 14px;
+          margin: 12px 0;
+          border-radius: 5px;
+        }
+
+        .adminNote p {
+          margin-bottom: 0;
         }
 
         @media (max-width: 500px) {
