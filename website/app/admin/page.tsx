@@ -28,6 +28,12 @@ type Job = {
   created_at: string;
 };
 
+type BankDetails = {
+  bank_name: string;
+  account_name: string;
+  account_number: string;
+};
+
 type Withdrawal = {
   id: string;
   technician_id: string;
@@ -52,15 +58,27 @@ export default function AdminPage() {
   const [checking, setChecking] = useState(true);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
+
   const [withdrawalActionId, setWithdrawalActionId] = useState("");
+
   const [transferReferences, setTransferReferences] = useState<
     Record<string, string>
   >({});
+
   const [rejectionNotes, setRejectionNotes] = useState<
     Record<string, string>
+  >({});
+
+  const [revealedWithdrawalIds, setRevealedWithdrawalIds] = useState<
+    Set<string>
+  >(new Set());
+
+  const [revealedBankDetails, setRevealedBankDetails] = useState<
+    Record<string, BankDetails>
   >({});
 
   async function loadTechnicians() {
@@ -102,6 +120,10 @@ export default function AdminPage() {
     }
 
     setWithdrawals((data ?? []) as Withdrawal[]);
+
+    // Clear revealed details whenever the withdrawal list is refreshed.
+    setRevealedWithdrawalIds(new Set());
+    setRevealedBankDetails({});
   }
 
   async function loadDashboard() {
@@ -227,6 +249,63 @@ export default function AdminPage() {
     await loadJobs();
   }
 
+  async function toggleWithdrawalDetails(withdrawalId: string) {
+    const isRevealed = revealedWithdrawalIds.has(withdrawalId);
+
+    if (isRevealed) {
+      setRevealedWithdrawalIds((previous) => {
+        const next = new Set(previous);
+        next.delete(withdrawalId);
+        return next;
+      });
+
+      setRevealedBankDetails((previous) => {
+        const next = { ...previous };
+        delete next[withdrawalId];
+        return next;
+      });
+
+      return;
+    }
+
+    setMessage("");
+
+    const { data, error } = await supabase.rpc(
+      "get_admin_withdrawal_destination",
+      { p_withdrawal_id: withdrawalId }
+    );
+
+    if (error) {
+      setMessage(
+        `Could not retrieve bank details: ${error.message}`
+      );
+      return;
+    }
+
+    const details = Array.isArray(data) ? data[0] : data;
+
+    if (
+      !details ||
+      !details.bank_name ||
+      !details.account_name ||
+      !details.account_number
+    ) {
+      setMessage("Complete bank details were not returned.");
+      return;
+    }
+
+    setRevealedBankDetails((previous) => ({
+      ...previous,
+      [withdrawalId]: details as BankDetails,
+    }));
+
+    setRevealedWithdrawalIds((previous) => {
+      const next = new Set(previous);
+      next.add(withdrawalId);
+      return next;
+    });
+  }
+
   async function runWithdrawalAction(
     withdrawalId: string,
     action: "approve" | "reject" | "processing" | "paid"
@@ -264,7 +343,6 @@ export default function AdminPage() {
           setMessage(
             "Enter the verified bank transfer reference before marking this withdrawal as paid."
           );
-          setWithdrawalActionId("");
           return;
         }
 
@@ -290,6 +368,7 @@ export default function AdminPage() {
       };
 
       setMessage(successMessages[action]);
+
       await loadWithdrawals();
     } catch {
       setMessage("The withdrawal action could not be completed.");
@@ -304,29 +383,36 @@ export default function AdminPage() {
     try {
       const parsed = JSON.parse(destination);
 
+      const bankName =
+        parsed.bank_name ?? parsed.bankName ?? "";
+
+      const accountName =
+        parsed.account_name ?? parsed.accountName ?? "";
+
       const accountNumber =
         parsed.account_number ??
         parsed.accountNumber ??
         parsed.account_no ??
-        parsed.accountNo;
+        parsed.accountNo ??
+        "";
 
-      if (accountNumber) {
-        const digits = String(accountNumber).replace(/\D/g, "");
-        return digits.length >= 4
+      const digits = String(accountNumber).replace(/\D/g, "");
+
+      const maskedNumber =
+        digits.length >= 4
           ? `Account ending ${digits.slice(-4)}`
-          : "Bank details on file";
-      }
+          : "Account number unavailable";
+
+      return [
+        bankName,
+        accountName,
+        maskedNumber,
+      ]
+        .filter(Boolean)
+        .join(" • ") || "Bank details on file";
     } catch {
-      // The destination may be stored as plain text.
+      return "Bank details on file";
     }
-
-    const digits = destination.replace(/\D/g, "");
-
-    if (digits.length >= 4) {
-      return `Account ending ${digits.slice(-4)}`;
-    }
-
-    return "Bank details on file";
   }
 
   function formatAmount(amount: number, currency: string) {
@@ -339,10 +425,15 @@ export default function AdminPage() {
 
   async function handleLogout() {
     await supabase.auth.signOut();
+
     setLoggedIn(false);
     setTechnicians([]);
     setJobs([]);
     setWithdrawals([]);
+    setRevealedWithdrawalIds(new Set());
+    setRevealedBankDetails({});
+    setTransferReferences({});
+    setRejectionNotes({});
     setMessage("");
   }
 
@@ -364,7 +455,9 @@ export default function AdminPage() {
         {!loggedIn ? (
           <>
             <h1>AbujaFix Admin Login</h1>
-            <p>Sign in with your authorised administrator account.</p>
+            <p>
+              Sign in with your authorised administrator account.
+            </p>
 
             <form onSubmit={handleLogin}>
               <label>Email address</label>
@@ -438,19 +531,40 @@ export default function AdminPage() {
               technicians.map((tech) => (
                 <div className="item" key={tech.id}>
                   <h3>{tech.full_name}</h3>
-                  <p><strong>Phone:</strong> {tech.phone}</p>
-                  <p><strong>Email:</strong> {tech.email ?? "Not provided"}</p>
-                  <p><strong>Service:</strong> {tech.service_category}</p>
-                  <p><strong>Location:</strong> {tech.location}</p>
-                  <p><strong>Experience:</strong> {tech.experience_years} years</p>
-                  <p><strong>Description:</strong> {tech.description ?? "Not provided"}</p>
-                  <p><strong>Status:</strong> {tech.status}</p>
+                  <p>
+                    <strong>Phone:</strong> {tech.phone}
+                  </p>
+                  <p>
+                    <strong>Email:</strong>{" "}
+                    {tech.email ?? "Not provided"}
+                  </p>
+                  <p>
+                    <strong>Service:</strong>{" "}
+                    {tech.service_category}
+                  </p>
+                  <p>
+                    <strong>Location:</strong> {tech.location}
+                  </p>
+                  <p>
+                    <strong>Experience:</strong>{" "}
+                    {tech.experience_years} years
+                  </p>
+                  <p>
+                    <strong>Description:</strong>{" "}
+                    {tech.description ?? "Not provided"}
+                  </p>
+                  <p>
+                    <strong>Status:</strong> {tech.status}
+                  </p>
 
                   {tech.status === "pending" && (
                     <div className="actions">
                       <button
                         onClick={() =>
-                          updateTechnicianStatus(tech.id, "approved")
+                          updateTechnicianStatus(
+                            tech.id,
+                            "approved"
+                          )
                         }
                       >
                         Approve
@@ -459,7 +573,10 @@ export default function AdminPage() {
                       <button
                         className="reject"
                         onClick={() =>
-                          updateTechnicianStatus(tech.id, "rejected")
+                          updateTechnicianStatus(
+                            tech.id,
+                            "rejected"
+                          )
                         }
                       >
                         Reject
@@ -480,35 +597,45 @@ export default function AdminPage() {
 
               <div>
                 <strong>
-                  {jobs.filter((j) => j.status === "pending").length}
+                  {jobs.filter(
+                    (j) => j.status === "pending"
+                  ).length}
                 </strong>
                 <span>Pending</span>
               </div>
 
               <div>
                 <strong>
-                  {jobs.filter((j) => j.status === "assigned").length}
+                  {jobs.filter(
+                    (j) => j.status === "assigned"
+                  ).length}
                 </strong>
                 <span>Assigned</span>
               </div>
 
               <div>
                 <strong>
-                  {jobs.filter((j) => j.status === "in_progress").length}
+                  {jobs.filter(
+                    (j) => j.status === "in_progress"
+                  ).length}
                 </strong>
                 <span>In Progress</span>
               </div>
 
               <div>
                 <strong>
-                  {jobs.filter((j) => j.status === "completed").length}
+                  {jobs.filter(
+                    (j) => j.status === "completed"
+                  ).length}
                 </strong>
                 <span>Completed</span>
               </div>
 
               <div>
                 <strong>
-                  {jobs.filter((j) => j.status === "cancelled").length}
+                  {jobs.filter(
+                    (j) => j.status === "cancelled"
+                  ).length}
                 </strong>
                 <span>Cancelled</span>
               </div>
@@ -522,23 +649,41 @@ export default function AdminPage() {
               jobs.map((job) => (
                 <div className="item" key={job.id}>
                   <h3>{job.customer_name}</h3>
-                  <p><strong>Phone:</strong> {job.phone}</p>
-                  <p><strong>Service:</strong> {job.service_category}</p>
-                  <p><strong>Location:</strong> {job.location}</p>
-                  <p><strong>Problem:</strong> {job.description || "Not provided"}</p>
-                  <p><strong>Status:</strong> {job.status.replace("_", " ")}</p>
+                  <p>
+                    <strong>Phone:</strong> {job.phone}
+                  </p>
+                  <p>
+                    <strong>Service:</strong>{" "}
+                    {job.service_category}
+                  </p>
+                  <p>
+                    <strong>Location:</strong> {job.location}
+                  </p>
+                  <p>
+                    <strong>Problem:</strong>{" "}
+                    {job.description || "Not provided"}
+                  </p>
+                  <p>
+                    <strong>Status:</strong>{" "}
+                    {job.status.replace("_", " ")}
+                  </p>
 
                   <label>Assign an approved technician</label>
+
                   <select
                     value={job.assigned_technician_id ?? ""}
                     onChange={(e) =>
                       assignTechnician(job.id, e.target.value)
                     }
                   >
-                    <option value="">No technician assigned</option>
+                    <option value="">
+                      No technician assigned
+                    </option>
 
                     {technicians
-                      .filter((tech) => tech.status === "approved")
+                      .filter(
+                        (tech) => tech.status === "approved"
+                      )
                       .map((tech) => (
                         <option key={tech.id} value={tech.id}>
                           {tech.full_name} - {tech.service_category}
@@ -552,6 +697,7 @@ export default function AdminPage() {
                   </p>
 
                   <label>Update job status</label>
+
                   <select
                     value={job.status}
                     onChange={(e) =>
@@ -569,9 +715,10 @@ export default function AdminPage() {
             )}
 
             <h2>Technician Withdrawal Management</h2>
+
             <p>
-              Review withdrawal requests and record bank transfers only
-              after payment has been verified.
+              Review withdrawal requests and record bank transfers
+              only after payment has been verified.
             </p>
 
             <div className="stats">
@@ -579,15 +726,21 @@ export default function AdminPage() {
                 <strong>{withdrawals.length}</strong>
                 <span>Total Requests</span>
               </div>
+
               <div>
                 <strong>
-                  {withdrawals.filter((w) => w.status === "pending").length}
+                  {withdrawals.filter(
+                    (w) => w.status === "pending"
+                  ).length}
                 </strong>
                 <span>Pending</span>
               </div>
+
               <div>
                 <strong>
-                  {withdrawals.filter((w) => w.status === "paid").length}
+                  {withdrawals.filter(
+                    (w) => w.status === "paid"
+                  ).length}
                 </strong>
                 <span>Paid</span>
               </div>
@@ -606,164 +759,222 @@ export default function AdminPage() {
             {withdrawals.length === 0 ? (
               <p>No withdrawal requests found.</p>
             ) : (
-              withdrawals.map((withdrawal) => (
-                <div className="item withdrawalItem" key={withdrawal.id}>
-                  <h3>{withdrawal.technician_name}</h3>
+              withdrawals.map((withdrawal) => {
+                const isRevealed =
+                  revealedWithdrawalIds.has(withdrawal.id);
 
-                  <p>
-                    <strong>Phone:</strong>{" "}
-                    {withdrawal.technician_phone}
-                  </p>
+                const bankDetails =
+                  revealedBankDetails[withdrawal.id];
 
-                  <p>
-                    <strong>Amount:</strong>{" "}
-                    {formatAmount(
-                      withdrawal.amount,
-                      withdrawal.currency
+                return (
+                  <div
+                    className="item withdrawalItem"
+                    key={withdrawal.id}
+                  >
+                    <h3>{withdrawal.technician_name}</h3>
+
+                    <p>
+                      <strong>Phone:</strong>{" "}
+                      {withdrawal.technician_phone}
+                    </p>
+
+                    <p>
+                      <strong>Amount:</strong>{" "}
+                      {formatAmount(
+                        withdrawal.amount,
+                        withdrawal.currency
+                      )}
+                    </p>
+
+                    <p>
+                      <strong>Method:</strong>{" "}
+                      {withdrawal.withdrawal_method}
+                    </p>
+
+                    <p>
+                      <strong>Destination:</strong>
+                    </p>
+
+                    <p>
+                      {maskDestination(withdrawal.destination)}
+                    </p>
+
+                    {bankDetails && isRevealed && (
+                      <div className="revealedBankDetails">
+                        <p>
+                          <strong>Bank:</strong>{" "}
+                          {bankDetails.bank_name}
+                        </p>
+
+                        <p>
+                          <strong>Account name:</strong>{" "}
+                          {bankDetails.account_name}
+                        </p>
+
+                        <p>
+                          <strong>Full account number:</strong>{" "}
+                          {bankDetails.account_number}
+                        </p>
+                      </div>
                     )}
-                  </p>
 
-                  <p>
-                    <strong>Method:</strong>{" "}
-                    {withdrawal.withdrawal_method}
-                  </p>
+                    <button
+                      type="button"
+                      className="revealButton"
+                      disabled={withdrawalActionId === withdrawal.id}
+                      onClick={() =>
+                        toggleWithdrawalDetails(withdrawal.id)
+                      }
+                    >
+                      {isRevealed
+                        ? "Hide account number"
+                        : "Reveal account number"}
+                    </button>
 
-                  <p>
-                    <strong>Destination:</strong>{" "}
-                    {maskDestination(withdrawal.destination)}
-                  </p>
-
-                  <p>
-                    <strong>Status:</strong>{" "}
-                    <span className="statusText">
-                      {withdrawal.status.toUpperCase()}
-                    </span>
-                  </p>
-
-                  <p>
-                    <strong>Requested:</strong>{" "}
-                    {new Date(withdrawal.created_at).toLocaleString()}
-                  </p>
-
-                  {withdrawal.admin_note && (
                     <p>
-                      <strong>Admin note:</strong>{" "}
-                      {withdrawal.admin_note}
+                      <strong>Status:</strong>{" "}
+                      <span className="statusText">
+                        {withdrawal.status.toUpperCase()}
+                      </span>
                     </p>
-                  )}
 
-                  {withdrawal.transaction_reference && (
                     <p>
-                      <strong>Transfer reference:</strong>{" "}
-                      {withdrawal.transaction_reference}
+                      <strong>Requested:</strong>{" "}
+                      {new Date(
+                        withdrawal.created_at
+                      ).toLocaleString()}
                     </p>
-                  )}
 
-                  {withdrawal.status === "pending" && (
-                    <div className="actions">
-                      <button
-                        disabled={withdrawalActionId === withdrawal.id}
-                        onClick={() =>
-                          runWithdrawalAction(
-                            withdrawal.id,
-                            "approve"
-                          )
-                        }
-                      >
-                        Approve
-                      </button>
+                    {withdrawal.admin_note && (
+                      <p>
+                        <strong>Admin note:</strong>{" "}
+                        {withdrawal.admin_note}
+                      </p>
+                    )}
 
-                      <button
-                        className="reject"
-                        disabled={withdrawalActionId === withdrawal.id}
-                        onClick={() =>
-                          runWithdrawalAction(
-                            withdrawal.id,
-                            "reject"
-                          )
-                        }
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
+                    {withdrawal.transaction_reference && (
+                      <p>
+                        <strong>Transfer reference:</strong>{" "}
+                        {withdrawal.transaction_reference}
+                      </p>
+                    )}
 
-                  {withdrawal.status === "approved" && (
-                    <div className="actions">
-                      <button
-                        disabled={withdrawalActionId === withdrawal.id}
-                        onClick={() =>
-                          runWithdrawalAction(
-                            withdrawal.id,
-                            "processing"
-                          )
-                        }
-                      >
-                        Start Processing
-                      </button>
+                    {withdrawal.status === "pending" && (
+                      <div className="actions">
+                        <button
+                          disabled={
+                            withdrawalActionId === withdrawal.id
+                          }
+                          onClick={() =>
+                            runWithdrawalAction(
+                              withdrawal.id,
+                              "approve"
+                            )
+                          }
+                        >
+                          Approve
+                        </button>
 
-                      <button
-                        className="reject"
-                        disabled={withdrawalActionId === withdrawal.id}
-                        onClick={() =>
-                          runWithdrawalAction(
-                            withdrawal.id,
-                            "reject"
-                          )
-                        }
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
+                        <button
+                          className="reject"
+                          disabled={
+                            withdrawalActionId === withdrawal.id
+                          }
+                          onClick={() =>
+                            runWithdrawalAction(
+                              withdrawal.id,
+                              "reject"
+                            )
+                          }
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
 
-                  {withdrawal.status === "processing" && (
-                    <div className="paymentReference">
-                      <label>
-                        Verified bank transfer reference
-                      </label>
+                    {withdrawal.status === "approved" && (
+                      <div className="actions">
+                        <button
+                          disabled={
+                            withdrawalActionId === withdrawal.id
+                          }
+                          onClick={() =>
+                            runWithdrawalAction(
+                              withdrawal.id,
+                              "processing"
+                            )
+                          }
+                        >
+                          Start Processing
+                        </button>
 
-                      <input
-                        type="text"
-                        value={
-                          transferReferences[withdrawal.id] ?? ""
-                        }
-                        onChange={(e) =>
-                          setTransferReferences((current) => ({
-                            ...current,
-                            [withdrawal.id]: e.target.value,
-                          }))
-                        }
-                        placeholder="Enter bank transfer reference"
-                      />
+                        <button
+                          className="reject"
+                          disabled={
+                            withdrawalActionId === withdrawal.id
+                          }
+                          onClick={() =>
+                            runWithdrawalAction(
+                              withdrawal.id,
+                              "reject"
+                            )
+                          }
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
 
-                      <button
-                        disabled={withdrawalActionId === withdrawal.id}
-                        onClick={() =>
-                          runWithdrawalAction(
-                            withdrawal.id,
-                            "paid"
-                          )
-                        }
-                      >
-                        Record Payment as Paid
-                      </button>
-                    </div>
-                  )}
+                    {withdrawal.status === "processing" && (
+                      <div className="paymentReference">
+                        <label>
+                          Verified bank transfer reference
+                        </label>
 
-                  {withdrawal.status === "paid" && (
-                    <p className="paidText">
-                      Payment recorded as paid.
-                    </p>
-                  )}
+                        <input
+                          type="text"
+                          value={
+                            transferReferences[withdrawal.id] ?? ""
+                          }
+                          onChange={(e) =>
+                            setTransferReferences((current) => ({
+                              ...current,
+                              [withdrawal.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Enter bank transfer reference"
+                        />
 
-                  {withdrawal.status === "rejected" && (
-                    <p className="rejectedText">
-                      This withdrawal was rejected.
-                    </p>
-                  )}
-                </div>
-              ))
+                        <button
+                          disabled={
+                            withdrawalActionId === withdrawal.id
+                          }
+                          onClick={() =>
+                            runWithdrawalAction(
+                              withdrawal.id,
+                              "paid"
+                            )
+                          }
+                        >
+                          Record Payment as Paid
+                        </button>
+                      </div>
+                    )}
+
+                    {withdrawal.status === "paid" && (
+                      <p className="paidText">
+                        Payment recorded as paid.
+                      </p>
+                    )}
+
+                    {withdrawal.status === "rejected" && (
+                      <p className="rejectedText">
+                        This withdrawal was rejected.
+                      </p>
+                    )}
+                  </div>
+                );
+              })
             )}
           </>
         )}
@@ -794,8 +1005,14 @@ export default function AdminPage() {
           font-weight: bold;
         }
 
-        h1 { margin-top: 25px; font-size: 28px; }
-        h2 { margin-top: 32px; }
+        h1 {
+          margin-top: 25px;
+          font-size: 28px;
+        }
+
+        h2 {
+          margin-top: 32px;
+        }
 
         label {
           display: block;
@@ -830,7 +1047,10 @@ export default function AdminPage() {
           cursor: not-allowed;
         }
 
-        form button { width: 100%; margin-top: 24px; }
+        form button {
+          width: 100%;
+          margin-top: 24px;
+        }
 
         .dashboardHeader {
           display: flex;
@@ -840,8 +1060,13 @@ export default function AdminPage() {
           flex-wrap: wrap;
         }
 
-        .dashboardHeader h1 { margin-bottom: 5px; }
-        .logout { background: #64748b; }
+        .dashboardHeader h1 {
+          margin-bottom: 5px;
+        }
+
+        .logout {
+          background: #64748b;
+        }
 
         .stats {
           display: grid;
@@ -856,9 +1081,18 @@ export default function AdminPage() {
           border-radius: 10px;
         }
 
-        .stats strong, .stats span { display: block; }
-        .stats strong { font-size: 25px; }
-        .stats span { font-size: 13px; margin-top: 5px; }
+        .stats strong, .stats span {
+          display: block;
+        }
+
+        .stats strong {
+          font-size: 25px;
+        }
+
+        .stats span {
+          font-size: 13px;
+          margin-top: 5px;
+        }
 
         .jobStats {
           grid-template-columns: repeat(3, 1fr);
@@ -872,8 +1106,13 @@ export default function AdminPage() {
           overflow-wrap: anywhere;
         }
 
-        .item h3 { margin-top: 0; }
-        .item p { line-height: 1.5; }
+        .item h3 {
+          margin-top: 0;
+        }
+
+        .item p {
+          line-height: 1.5;
+        }
 
         .actions {
           display: flex;
@@ -882,18 +1121,63 @@ export default function AdminPage() {
           margin-top: 15px;
         }
 
-        .reject { background: #dc3545; }
-        .message { margin-top: 20px; color: #1264c0; }
+        .reject {
+          background: #dc3545;
+        }
 
-        .refreshButton { background: #475569; }
-        .statusText { font-weight: bold; }
-        .paymentReference { margin-top: 15px; }
-        .paymentReference button { margin-top: 12px; }
-        .paidText { color: #15803d; font-weight: bold; }
-        .rejectedText { color: #dc3545; font-weight: bold; }
+        .message {
+          margin-top: 20px;
+          color: #1264c0;
+        }
+
+        .refreshButton {
+          background: #475569;
+        }
+
+        .statusText {
+          font-weight: bold;
+        }
+
+        .paymentReference {
+          margin-top: 15px;
+        }
+
+        .paymentReference button {
+          margin-top: 12px;
+        }
+
+        .paidText {
+          color: #15803d;
+          font-weight: bold;
+        }
+
+        .rejectedText {
+          color: #dc3545;
+          font-weight: bold;
+        }
+
+        .revealedBankDetails {
+          background: #f1f5f9;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+          padding: 10px 14px;
+          margin: 12px 0;
+        }
+
+        .revealedBankDetails p {
+          margin: 7px 0;
+        }
+
+        .revealButton {
+          background: #475569;
+          margin-top: 5px;
+        }
 
         @media (max-width: 500px) {
-          .adminCard { padding: 20px; }
+          .adminCard {
+            padding: 20px;
+          }
+
           .stats, .jobStats {
             grid-template-columns: repeat(2, 1fr);
           }
