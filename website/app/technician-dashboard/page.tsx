@@ -42,82 +42,111 @@ type WalletSummary = {
   total_earnings?: number;
 };
 
+const C = {
+  navy: "#102a43",
+  navy2: "#183b56",
+  orange: "#f97316",
+  background: "#f4f7fb",
+  white: "#ffffff",
+  text: "#172b3a",
+  muted: "#64748b",
+  border: "#e5eaf1",
+  green: "#15803d",
+  red: "#dc2626",
+};
+
 const styles: Record<string, React.CSSProperties> = {
   page: {
     minHeight: "100vh",
-    background: "#f4f7fb",
-    color: "#172033",
+    background: C.background,
+    color: C.text,
     fontFamily: "Arial, sans-serif",
-    padding: "24px 16px 60px",
+    padding: "22px 15px 55px",
   },
   container: {
-    maxWidth: "1120px",
+    maxWidth: 1180,
     margin: "0 auto",
   },
   header: {
-    background: "#102a43",
-    color: "#fff",
-    padding: "25px",
-    borderRadius: "18px",
+    background: `linear-gradient(120deg, ${C.navy}, ${C.navy2})`,
+    color: C.white,
+    borderRadius: 22,
+    padding: "30px",
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: "16px",
+    gap: 20,
+    boxShadow: "0 12px 30px rgba(16,42,67,.15)",
   },
   card: {
-    background: "#fff",
-    border: "1px solid #e5eaf1",
-    borderRadius: "16px",
-    padding: "22px",
-    boxShadow: "0 4px 16px rgba(16,42,67,0.04)",
+    background: C.white,
+    border: `1px solid ${C.border}`,
+    borderRadius: 18,
+    padding: 22,
+    boxShadow: "0 5px 20px rgba(16,42,67,.035)",
     minWidth: 0,
   },
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-    gap: "16px",
-    marginTop: "22px",
+    gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))",
+    gap: 16,
+    marginTop: 20,
   },
-  sectionTitle: {
-    fontSize: "21px",
+  section: {
+    marginTop: 22,
+    background: C.white,
+    border: `1px solid ${C.border}`,
+    borderRadius: 18,
+    padding: 23,
+    boxShadow: "0 5px 20px rgba(16,42,67,.035)",
+  },
+  title: {
+    color: C.navy,
+    fontSize: 21,
     fontWeight: 800,
-    margin: "0 0 8px",
-    color: "#102a43",
+    margin: "0 0 7px",
   },
   muted: {
-    color: "#64748b",
-    fontSize: "14px",
-    lineHeight: 1.6,
+    color: C.muted,
+    fontSize: 13,
+    lineHeight: 1.7,
+    margin: "5px 0",
   },
   label: {
     display: "block",
-    fontSize: "13px",
+    fontSize: 13,
     fontWeight: 700,
-    marginBottom: "7px",
     color: "#334155",
+    marginBottom: 7,
   },
   input: {
     width: "100%",
-    padding: "12px 13px",
+    padding: "13px 14px",
     border: "1px solid #cbd5e1",
-    borderRadius: "9px",
-    fontSize: "15px",
+    borderRadius: 10,
+    fontSize: 15,
     boxSizing: "border-box",
-    marginBottom: "15px",
+    marginBottom: 16,
     background: "#fff",
-    color: "#172033",
+    color: C.text,
+    outlineColor: C.orange,
   },
   button: {
     border: 0,
-    borderRadius: "9px",
+    borderRadius: 10,
     padding: "12px 17px",
-    fontSize: "14px",
-    fontWeight: 700,
+    fontSize: 13,
+    fontWeight: 800,
     cursor: "pointer",
+    transition: "opacity .2s",
   },
   primary: {
-    background: "#155eef",
+    background: C.orange,
+    color: "#fff",
+  },
+  navyButton: {
+    background: C.navy,
     color: "#fff",
   },
   green: {
@@ -128,20 +157,21 @@ const styles: Record<string, React.CSSProperties> = {
     background: "#dc2626",
     color: "#fff",
   },
-  dark: {
+  lightButton: {
     background: "#fff",
-    color: "#102a43",
+    color: C.navy,
     border: "1px solid #dbe4ee",
   },
   job: {
-    border: "1px solid #e2e8f0",
-    padding: "18px",
-    borderRadius: "13px",
+    border: `1px solid ${C.border}`,
+    padding: 19,
+    borderRadius: 15,
     background: "#fff",
+    minWidth: 0,
   },
   divider: {
     border: 0,
-    borderTop: "1px solid #e5eaf1",
+    borderTop: `1px solid ${C.border}`,
     margin: "25px 0",
   },
 };
@@ -155,18 +185,21 @@ function money(value: number, currency = "NGN") {
 }
 
 function statusColor(status: string) {
-  switch (status.toLowerCase()) {
+  switch ((status || "").toLowerCase()) {
     case "approved":
     case "completed":
     case "accepted":
+    case "paid":
       return { background: "#dcfce7", color: "#166534" };
     case "rejected":
     case "cancelled":
+    case "failed":
       return { background: "#fee2e2", color: "#991b1b" };
     case "in_progress":
     case "assigned":
     case "pending":
     case "sent":
+    case "processing":
       return { background: "#fef3c7", color: "#92400e" };
     default:
       return { background: "#e2e8f0", color: "#334155" };
@@ -180,13 +213,14 @@ function Status({ value }: { value: string }) {
     <span
       style={{
         display: "inline-block",
-        padding: "6px 10px",
-        borderRadius: "20px",
-        fontSize: "11px",
+        padding: "6px 11px",
+        borderRadius: 30,
+        fontSize: 10,
         fontWeight: 800,
         background: colors.background,
         color: colors.color,
         textTransform: "uppercase",
+        letterSpacing: ".4px",
       }}
     >
       {(value || "unknown").replace(/_/g, " ")}
@@ -202,9 +236,7 @@ function getDestination(destination: string) {
     return {
       bank: details.bank_name || "Bank transfer",
       name: details.account_name || "Not available",
-      number: number.length >= 4
-        ? `•••• ${number.slice(-4)}`
-        : "Hidden",
+      number: number.length >= 4 ? `•••• ${number.slice(-4)}` : "Hidden",
     };
   } catch {
     return {
@@ -213,6 +245,48 @@ function getDestination(destination: string) {
       number: "Hidden",
     };
   }
+}
+
+function StatCard({
+  label,
+  value,
+  note,
+  accent,
+  icon,
+}: {
+  label: string;
+  value: string;
+  note: string;
+  accent: string;
+  icon: string;
+}) {
+  return (
+    <div style={styles.card}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <span style={{ color: C.muted, fontSize: 13, fontWeight: 700 }}>
+          {label}
+        </span>
+        <span
+          style={{
+            width: 39,
+            height: 39,
+            display: "grid",
+            placeItems: "center",
+            borderRadius: 12,
+            background: `${accent}15`,
+            color: accent,
+            fontSize: 20,
+          }}
+        >
+          {icon}
+        </span>
+      </div>
+      <h2 style={{ fontSize: 23, margin: "17px 0 5px", color: accent, overflowWrap: "anywhere" }}>
+        {value}
+      </h2>
+      <p style={styles.muted}>{note}</p>
+    </div>
+  );
 }
 
 export default function TechnicianDashboardPage() {
@@ -266,15 +340,12 @@ export default function TechnicianDashboardPage() {
       .order("created_at", { ascending: false });
 
     if (error) throw error;
-
     setJobs((data || []) as Job[]);
   }, []);
 
   const loadAvailableJobs = useCallback(async () => {
     const { data, error } = await supabase.rpc("get_available_jobs");
-
     if (error) throw error;
-
     setAvailableJobs((data || []) as Job[]);
   }, []);
 
@@ -311,7 +382,6 @@ export default function TechnicianDashboardPage() {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-
       setWithdrawalHistory((data || []) as Withdrawal[]);
     } finally {
       setHistoryLoading(false);
@@ -336,20 +406,12 @@ export default function TechnicianDashboardPage() {
       showSuccess("Dashboard refreshed successfully.");
     } catch (error) {
       showError(
-        error instanceof Error
-          ? error.message
-          : "Unable to refresh dashboard."
+        error instanceof Error ? error.message : "Unable to refresh dashboard."
       );
     } finally {
       setRefreshing(false);
     }
-  }, [
-    technician,
-    loadJobs,
-    loadAvailableJobs,
-    loadWallet,
-    loadWithdrawalHistory,
-  ]);
+  }, [technician, loadJobs, loadAvailableJobs, loadWallet, loadWithdrawalHistory]);
 
   useEffect(() => {
     let active = true;
@@ -432,13 +494,7 @@ export default function TechnicianDashboardPage() {
     return () => {
       active = false;
     };
-  }, [
-    router,
-    loadJobs,
-    loadAvailableJobs,
-    loadWallet,
-    loadWithdrawalHistory,
-  ]);
+  }, [router, loadJobs, loadAvailableJobs, loadWallet, loadWithdrawalHistory]);
 
   async function submitWithdrawal() {
     setErrorMessage("");
@@ -597,10 +653,7 @@ export default function TechnicianDashboardPage() {
       }
 
       if (technician) {
-        await Promise.all([
-          loadJobs(technician.id),
-          loadWallet(),
-        ]);
+        await Promise.all([loadJobs(technician.id), loadWallet()]);
       }
 
       showSuccess(
@@ -632,9 +685,9 @@ export default function TechnicianDashboardPage() {
   if (loading) {
     return (
       <main style={styles.page}>
-        <div style={{ ...styles.card, maxWidth: "500px", margin: "100px auto", textAlign: "center" }}>
-          <h2>AbujaFix</h2>
-          <p style={styles.muted}>Loading your technician dashboard...</p>
+        <div style={{ ...styles.card, maxWidth: 480, margin: "100px auto", textAlign: "center" }}>
+          <h2 style={{ color: C.navy }}>AbujaFix</h2>
+          <p style={styles.muted}>Preparing your professional dashboard...</p>
         </div>
       </main>
     );
@@ -643,8 +696,8 @@ export default function TechnicianDashboardPage() {
   if (!technician) {
     return (
       <main style={styles.page}>
-        <div style={{ ...styles.card, maxWidth: "520px", margin: "70px auto" }}>
-          <h2 style={styles.sectionTitle}>Technician account unavailable</h2>
+        <div style={{ ...styles.card, maxWidth: 520, margin: "70px auto" }}>
+          <h2 style={styles.title}>Technician account unavailable</h2>
           <p style={styles.muted}>
             {errorMessage || "We could not load your technician profile."}
           </p>
@@ -664,28 +717,35 @@ export default function TechnicianDashboardPage() {
       <div style={styles.container}>
         <header style={styles.header}>
           <div>
-            <p style={{ color: "#bfdbfe", fontSize: "12px", fontWeight: 800, letterSpacing: "2px", margin: "0 0 8px" }}>
-              ABUJAFIX PROFESSIONAL NETWORK
-            </p>
-            <h1 style={{ margin: 0, fontSize: "28px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 13 }}>
+              <span style={{ background: C.orange, width: 10, height: 10, borderRadius: "50%" }} />
+              <span style={{ color: "#fed7aa", fontSize: 11, fontWeight: 800, letterSpacing: 2 }}>
+                ABUJAFIX PROFESSIONAL NETWORK
+              </span>
+            </div>
+
+            <h1 style={{ margin: 0, fontSize: 29, lineHeight: 1.2 }}>
               Technician Dashboard
             </h1>
-            <p style={{ color: "#dbeafe", marginBottom: 0 }}>
-              Welcome back, {technician.full_name}
+
+            <p style={{ color: "#dbeafe", margin: "10px 0 5px", fontSize: 15 }}>
+              Welcome back, <strong>{technician.full_name}</strong>
             </p>
-            <p style={{ color: "#bfdbfe", fontSize: "13px" }}>
+
+            <span style={{ display: "inline-block", marginTop: 8, background: "rgba(255,255,255,.12)", padding: "7px 12px", borderRadius: 30, fontSize: 12, color: "#fff" }}>
               {technician.service_category}
-            </p>
+            </span>
           </div>
 
-          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button
-              style={{ ...styles.button, ...styles.dark }}
+              style={{ ...styles.button, ...styles.lightButton }}
               onClick={refreshDashboard}
               disabled={refreshing}
             >
-              {refreshing ? "Refreshing..." : "Refresh"}
+              {refreshing ? "Refreshing..." : "↻ Refresh"}
             </button>
+
             <button
               style={{ ...styles.button, ...styles.red }}
               onClick={handleSignOut}
@@ -696,82 +756,87 @@ export default function TechnicianDashboardPage() {
         </header>
 
         {message && (
-          <div role="status" style={{ marginTop: "18px", padding: "13px 16px", borderRadius: "10px", background: "#dcfce7", color: "#166534" }}>
-            {message}
+          <div role="status" style={{ marginTop: 18, padding: "14px 17px", borderRadius: 11, background: "#dcfce7", color: "#166534", fontSize: 14 }}>
+            ✓ {message}
           </div>
         )}
 
         {errorMessage && (
-          <div role="alert" style={{ marginTop: "18px", padding: "13px 16px", borderRadius: "10px", background: "#fee2e2", color: "#991b1b" }}>
+          <div role="alert" style={{ marginTop: 18, padding: "14px 17px", borderRadius: 11, background: "#fee2e2", color: "#991b1b", fontSize: 14 }}>
             {errorMessage}
           </div>
         )}
 
         <section style={styles.grid}>
-          <div style={styles.card}>
-            <p style={styles.muted}>Available Earnings</p>
-            <h2 style={{ fontSize: "25px", margin: "8px 0", color: "#15803d" }}>
-              {walletLoading ? "Loading..." : money(availableEarnings)}
-            </h2>
-            <p style={styles.muted}>Ready for withdrawal</p>
-          </div>
-
-          <div style={styles.card}>
-            <p style={styles.muted}>Pending Earnings</p>
-            <h2 style={{ fontSize: "25px", margin: "8px 0", color: "#b45309" }}>
-              {walletLoading ? "Loading..." : money(pendingEarnings)}
-            </h2>
-            <p style={styles.muted}>Awaiting clearance</p>
-          </div>
-
-          <div style={styles.card}>
-            <p style={styles.muted}>Total Earnings</p>
-            <h2 style={{ fontSize: "25px", margin: "8px 0", color: "#155eef" }}>
-              {walletLoading ? "Loading..." : money(totalEarnings)}
-            </h2>
-            <p style={styles.muted}>Your earnings summary</p>
-          </div>
-
-          <div style={styles.card}>
-            <p style={styles.muted}>Assigned Jobs</p>
-            <h2 style={{ fontSize: "25px", margin: "8px 0" }}>
-              {jobs.length}
-            </h2>
-            <p style={styles.muted}>Jobs assigned to you</p>
-          </div>
+          <StatCard
+            label="Available Earnings"
+            value={walletLoading ? "Loading..." : money(availableEarnings)}
+            note="Ready for withdrawal"
+            accent={C.green}
+            icon="₦"
+          />
+          <StatCard
+            label="Pending Earnings"
+            value={walletLoading ? "Loading..." : money(pendingEarnings)}
+            note="Awaiting clearance"
+            accent="#b45309"
+            icon="◷"
+          />
+          <StatCard
+            label="Total Earnings"
+            value={walletLoading ? "Loading..." : money(totalEarnings)}
+            note="Your total earnings"
+            accent="#155eef"
+            icon="↗"
+          />
+          <StatCard
+            label="Assigned Jobs"
+            value={String(jobs.length)}
+            note="Jobs assigned to you"
+            accent={C.navy}
+            icon="▣"
+          />
         </section>
 
-        <hr style={styles.divider} />
-
-        <section style={styles.card}>
-          <h2 style={styles.sectionTitle}>My Wallet</h2>
+        <section style={styles.section}>
+          <h2 style={styles.title}>My Wallet</h2>
           <p style={styles.muted}>
-            Your AbujaFix earnings are shown below. Withdrawals require administrator approval.
+            Monitor your earnings and track funds available for withdrawal.
           </p>
 
-          <div style={styles.grid}>
-            <div>
+          <div style={{ ...styles.grid, marginTop: 15 }}>
+            <div style={{ background: "#f0fdf4", borderRadius: 13, padding: 17 }}>
               <p style={styles.muted}>Available balance</p>
-              <h2>{money(availableEarnings)}</h2>
+              <h2 style={{ color: C.green, margin: "8px 0", fontSize: 22 }}>
+                {walletLoading ? "Loading..." : money(availableEarnings)}
+              </h2>
             </div>
-            <div>
+            <div style={{ background: "#fffbeb", borderRadius: 13, padding: 17 }}>
               <p style={styles.muted}>Pending balance</p>
-              <h2>{money(pendingEarnings)}</h2>
+              <h2 style={{ color: "#b45309", margin: "8px 0", fontSize: 22 }}>
+                {walletLoading ? "Loading..." : money(pendingEarnings)}
+              </h2>
             </div>
-            <div>
+            <div style={{ background: "#eff6ff", borderRadius: 13, padding: 17 }}>
               <p style={styles.muted}>Total earnings</p>
-              <h2>{money(totalEarnings)}</h2>
+              <h2 style={{ color: "#155eef", margin: "8px 0", fontSize: 22 }}>
+                {walletLoading ? "Loading..." : money(totalEarnings)}
+              </h2>
             </div>
           </div>
+
+          <p style={{ ...styles.muted, marginTop: 16 }}>
+            Withdrawals are reviewed and processed by AbujaFix administrators.
+          </p>
         </section>
 
-        <section style={{ ...styles.card, marginTop: "20px" }}>
-          <h2 style={styles.sectionTitle}>Request Withdrawal</h2>
+        <section style={styles.section}>
+          <h2 style={styles.title}>Request Withdrawal</h2>
           <p style={styles.muted}>
-            Enter your bank details and the amount you want to withdraw.
+            Submit your bank details and the amount you want to withdraw.
           </p>
 
-          <div style={{ maxWidth: "600px", marginTop: "20px" }}>
+          <div style={{ maxWidth: 650, marginTop: 20 }}>
             <label style={styles.label}>Withdrawal Amount (₦)</label>
             <input
               style={styles.input}
@@ -822,49 +887,55 @@ export default function TechnicianDashboardPage() {
               onClick={submitWithdrawal}
               disabled={submittingWithdrawal}
             >
-              {submittingWithdrawal ? "Submitting..." : "Submit Withdrawal Request"}
+              {submittingWithdrawal ? "Submitting..." : "Submit Withdrawal Request →"}
             </button>
+
+            <p style={styles.muted}>
+              Your account number is masked when displayed in your withdrawal history.
+            </p>
           </div>
         </section>
 
-        <section style={{ ...styles.card, marginTop: "20px" }}>
-          <h2 style={styles.sectionTitle}>Withdrawal History</h2>
+        <section style={styles.section}>
+          <h2 style={styles.title}>Withdrawal History</h2>
           <p style={styles.muted}>
-            Track your withdrawal requests and administrator decisions.
+            View your withdrawal requests and administrator decisions.
           </p>
 
           {historyLoading ? (
-            <p>Loading withdrawal history...</p>
+            <p style={styles.muted}>Loading withdrawal history...</p>
           ) : withdrawalHistory.length === 0 ? (
-            <p style={styles.muted}>You have not made any withdrawal requests yet.</p>
+            <div style={{ background: "#f8fafc", borderRadius: 12, padding: 20, marginTop: 15 }}>
+              <p style={styles.muted}>You have not made any withdrawal requests yet.</p>
+            </div>
           ) : (
-            <div style={{ display: "grid", gap: "14px", marginTop: "18px" }}>
+            <div style={{ display: "grid", gap: 13, marginTop: 18 }}>
               {withdrawalHistory.map((withdrawal) => {
                 const destination = getDestination(withdrawal.destination);
 
                 return (
                   <article key={withdrawal.id} style={styles.job}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                      <h3 style={{ margin: 0 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                      <h3 style={{ margin: 0, fontSize: 21, color: C.navy }}>
                         {money(Number(withdrawal.amount), withdrawal.currency || "NGN")}
                       </h3>
                       <Status value={withdrawal.status} />
                     </div>
 
-                    <p style={styles.muted}>Bank: {destination.bank}</p>
-                    <p style={styles.muted}>Account name: {destination.name}</p>
-                    <p style={styles.muted}>Account number: {destination.number}</p>
-                    <p style={styles.muted}>
-                      Method: {withdrawal.withdrawal_method}
-                    </p>
+                    <div style={{ ...styles.divider, margin: "14px 0" }} />
+
+                    <p style={styles.muted}>Bank: <strong>{destination.bank}</strong></p>
+                    <p style={styles.muted}>Account name: <strong>{destination.name}</strong></p>
+                    <p style={styles.muted}>Account number: <strong>{destination.number}</strong></p>
+                    <p style={styles.muted}>Method: {withdrawal.withdrawal_method}</p>
                     <p style={styles.muted}>
                       Requested: {new Date(withdrawal.created_at).toLocaleString("en-NG")}
                     </p>
 
                     {withdrawal.admin_note && (
-                      <div style={{ padding: "12px", borderRadius: "8px", background: "#fff7ed", color: "#9a3412" }}>
-                        <strong>Administrator's note:</strong>
-                        <p style={{ marginBottom: 0 }}>{withdrawal.admin_note}</p>
+                      <div style={{ padding: 13, borderRadius: 10, background: "#fff7ed", color: "#9a3412", marginTop: 12 }}>
+                        <strong>Administrator's note</strong>
+                        <p style={{ marginBottom: 0, fontSize: 13 }}>{withdrawal.admin_note}</p>
                       </div>
                     )}
                   </article>
@@ -874,39 +945,46 @@ export default function TechnicianDashboardPage() {
           )}
         </section>
 
-        <hr style={styles.divider} />
-
-        <section>
-          <h2 style={styles.sectionTitle}>Available Jobs</h2>
-          <p style={styles.muted}>
-            New jobs available through the AbujaFix technician network.
-          </p>
+        <section style={styles.section}>
+          <div>
+            <h2 style={styles.title}>Available Jobs</h2>
+            <p style={styles.muted}>
+              New customer requests available through the AbujaFix professional network.
+            </p>
+          </div>
 
           {availableJobs.length === 0 ? (
-            <div style={{ ...styles.card, marginTop: "15px" }}>
+            <div style={{ background: "#f8fafc", borderRadius: 13, padding: 20, marginTop: 16 }}>
+              <p style={{ margin: 0, fontWeight: 700, color: C.navy }}>
+                No available jobs right now
+              </p>
               <p style={styles.muted}>
-                No available jobs match your service category right now. Check again later.
+                New jobs matching your service category will appear here. Check again later.
               </p>
             </div>
           ) : (
-            <div style={{ display: "grid", gap: "15px", marginTop: "18px" }}>
+            <div style={{ display: "grid", gap: 15, marginTop: 18 }}>
               {availableJobs.map((job) => (
                 <article key={job.id} style={styles.job}>
-                  <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
-                    <h3 style={{ margin: "0 0 12px" }}>{job.service_category}</h3>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                    <h3 style={{ margin: 0, color: C.navy, fontSize: 17 }}>
+                      {job.service_category}
+                    </h3>
                     <Status value={job.status} />
                   </div>
 
-                  <p><strong>Customer:</strong> {job.customer_name}</p>
-                  <p><strong>Location:</strong> {job.location}</p>
-                  <p><strong>Description:</strong> {job.description || "No description provided"}</p>
+                  <div style={{ margin: "15px 0", lineHeight: 1.9, fontSize: 14 }}>
+                    <p><strong>Customer:</strong> {job.customer_name}</p>
+                    <p><strong>Location:</strong> {job.location}</p>
+                    <p><strong>Description:</strong> {job.description || "No description provided"}</p>
+                  </div>
 
                   <button
                     style={{ ...styles.button, ...styles.green }}
                     disabled={acceptingJob === job.id}
                     onClick={() => acceptJob(job.id)}
                   >
-                    {acceptingJob === job.id ? "Accepting..." : "Accept Job"}
+                    {acceptingJob === job.id ? "Accepting..." : "Accept This Job"}
                   </button>
                 </article>
               ))}
@@ -914,20 +992,23 @@ export default function TechnicianDashboardPage() {
           )}
         </section>
 
-        <hr style={styles.divider} />
-
-        <section>
-          <h2 style={styles.sectionTitle}>My Assigned Jobs</h2>
+        <section style={styles.section}>
+          <h2 style={styles.title}>My Assigned Jobs</h2>
           <p style={styles.muted}>
-            Manage your accepted jobs, submit quotations and update job progress.
+            Manage accepted jobs, submit quotations and update job progress.
           </p>
 
           {jobs.length === 0 ? (
-            <div style={{ ...styles.card, marginTop: "15px" }}>
-              <p style={styles.muted}>You don't have any assigned jobs yet.</p>
+            <div style={{ background: "#f8fafc", borderRadius: 13, padding: 20, marginTop: 16 }}>
+              <p style={{ margin: 0, fontWeight: 700, color: C.navy }}>
+                No assigned jobs yet
+              </p>
+              <p style={styles.muted}>
+                Jobs you accept or that are assigned to you will appear here.
+              </p>
             </div>
           ) : (
-            <div style={{ display: "grid", gap: "16px", marginTop: "18px" }}>
+            <div style={{ display: "grid", gap: 16, marginTop: 18 }}>
               {jobs.map((job) => {
                 const quoteStatus = job.quote_status || "not_sent";
                 const jobStatus = (job.status || "").toLowerCase();
@@ -938,29 +1019,38 @@ export default function TechnicianDashboardPage() {
 
                 return (
                   <article key={job.id} style={styles.job}>
-                    <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
-                      <h3 style={{ margin: "0 0 12px" }}>{job.service_category}</h3>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                      <h3 style={{ margin: 0, color: C.navy, fontSize: 17 }}>
+                        {job.service_category}
+                      </h3>
                       <Status value={job.status} />
                     </div>
 
-                    <p><strong>Customer:</strong> {job.customer_name}</p>
-                    <p><strong>Phone:</strong> {job.phone}</p>
-                    <p><strong>Location:</strong> {job.location}</p>
-                    <p><strong>Description:</strong> {job.description || "No description provided"}</p>
+                    <div style={{ margin: "15px 0", lineHeight: 1.9, fontSize: 14 }}>
+                      <p><strong>Customer:</strong> {job.customer_name}</p>
+                      <p><strong>Phone:</strong> {job.phone}</p>
+                      <p><strong>Location:</strong> {job.location}</p>
+                      <p><strong>Description:</strong> {job.description || "No description provided"}</p>
 
-                    {job.quoted_amount != null && (
-                      <p>
-                        <strong>Quoted amount:</strong> {money(Number(job.quoted_amount))}
+                      {job.quoted_amount != null && (
+                        <p>
+                          <strong>Quoted amount:</strong> {money(Number(job.quoted_amount))}
+                        </p>
+                      )}
+
+                      <p style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <strong>Quote status:</strong>
+                        <Status value={quoteStatus} />
                       </p>
-                    )}
-
-                    <p>
-                      <strong>Quote status:</strong> <Status value={quoteStatus} />
-                    </p>
+                    </div>
 
                     {canSubmitQuote && (
-                      <div style={{ background: "#f8fafc", padding: "15px", borderRadius: "10px", margin: "16px 0" }}>
-                        <label style={styles.label}>Your Service Quotation (₦)</label>
+                      <div style={{ background: "#f8fafc", padding: 16, borderRadius: 12, margin: "16px 0" }}>
+                        <h4 style={{ margin: "0 0 13px", color: C.navy }}>
+                          Submit your quotation
+                        </h4>
+
+                        <label style={styles.label}>Service Quotation (₦)</label>
                         <input
                           style={styles.input}
                           type="number"
@@ -987,44 +1077,48 @@ export default function TechnicianDashboardPage() {
                     )}
 
                     {quoteStatus === "sent" && (
-                      <p style={styles.muted}>Your quotation has been sent to the customer for approval.</p>
+                      <p style={{ color: "#92400e", fontSize: 13 }}>
+                        Your quotation has been sent to the customer for approval.
+                      </p>
                     )}
 
                     {quoteStatus === "accepted" && (
-                      <p style={{ color: "#15803d", fontWeight: 700 }}>
-                        The customer has accepted your quotation.
+                      <p style={{ color: C.green, fontWeight: 700, fontSize: 13 }}>
+                        ✓ The customer has accepted your quotation.
                       </p>
                     )}
 
                     {quoteStatus === "rejected" && (
-                      <p style={{ color: "#b91c1c" }}>
+                      <p style={{ color: "#b91c1c", fontSize: 13 }}>
                         Your previous quotation was rejected. You may submit a new one if the job is still eligible.
                       </p>
                     )}
 
-                    {jobStatus === "assigned" && (
-                      <button
-                        style={{ ...styles.button, ...styles.primary, marginRight: "8px" }}
-                        disabled={updatingJob === job.id}
-                        onClick={() => updateJobStatus(job.id, "in_progress")}
-                      >
-                        {updatingJob === job.id ? "Updating..." : "Start Job"}
-                      </button>
-                    )}
+                    <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 14 }}>
+                      {jobStatus === "assigned" && (
+                        <button
+                          style={{ ...styles.button, ...styles.navyButton }}
+                          disabled={updatingJob === job.id}
+                          onClick={() => updateJobStatus(job.id, "in_progress")}
+                        >
+                          {updatingJob === job.id ? "Updating..." : "Start Job"}
+                        </button>
+                      )}
 
-                    {jobStatus === "in_progress" && (
-                      <button
-                        style={{ ...styles.button, ...styles.green }}
-                        disabled={updatingJob === job.id}
-                        onClick={() => updateJobStatus(job.id, "completed")}
-                      >
-                        {updatingJob === job.id ? "Updating..." : "Mark Job Completed"}
-                      </button>
-                    )}
+                      {jobStatus === "in_progress" && (
+                        <button
+                          style={{ ...styles.button, ...styles.green }}
+                          disabled={updatingJob === job.id}
+                          onClick={() => updateJobStatus(job.id, "completed")}
+                        >
+                          {updatingJob === job.id ? "Updating..." : "Mark Job Completed"}
+                        </button>
+                      )}
+                    </div>
 
                     {jobStatus === "completed" && (
-                      <p style={{ color: "#15803d", fontWeight: 700 }}>
-                        This job has been completed.
+                      <p style={{ color: C.green, fontWeight: 700, fontSize: 13, marginTop: 15 }}>
+                        ✓ This job has been completed.
                       </p>
                     )}
                   </article>
@@ -1034,10 +1128,10 @@ export default function TechnicianDashboardPage() {
           )}
         </section>
 
-        <footer style={{ textAlign: "center", padding: "35px 10px 0", color: "#64748b", fontSize: "13px" }}>
-          <strong>AbujaFix</strong>
-          <p>Connecting customers with trusted local professionals.</p>
-          <p>Technician Portal</p>
+        <footer style={{ textAlign: "center", padding: "35px 10px 0", color: C.muted, fontSize: 13 }}>
+          <strong style={{ color: C.navy, fontSize: 17 }}>AbujaFix</strong>
+          <p>Find Trusted Technicians. Fix It Fast.</p>
+          <p>Technician Professional Portal</p>
         </footer>
       </div>
     </main>
