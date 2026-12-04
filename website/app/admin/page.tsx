@@ -1152,334 +1152,502 @@ export default function AdminPage() {
         {message && <p className="message" role="status">{message}</p>}
       </div>
 
-      <style jsx>{`
-        .adminPage {
-          min-height: 100vh;
-          background: #f4f7fb;
-          padding: 40px 16px;
-          color: #12345a;
-        }
+      
+<style jsx>{`
+  .adminPage {
+    min-height: 100vh;
+    padding: 32px 18px 60px;
+    background: #f3f6fb;
+    color: #142b49;
+  }
 
-        .adminCard {
-          max-width: 900px;
-          margin: auto;
-          background: white;
-          padding: 30px;
-          border-radius: 16px;
-          box-shadow: 0 5px 25px rgba(0, 0, 0, .06);
-        }
+  .adminCard {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 34px;
+    background: #ffffff;
+    border: 1px solid #e5eaf1;
+    border-radius: 22px;
+    box-shadow: 0 12px 40px rgba(15, 35, 65, .07);
+  }
 
-        .homeLink {
-          color: #1264c0;
-          text-decoration: none;
-          font-weight: bold;
-        }
+  .homeLink {
+    display: inline-flex;
+    align-items: center;
+    color: #e87520;
+    font-weight: 800;
+    text-decoration: none;
+    margin-bottom: 16px;
+  }
 
-        h1 {
-          margin-top: 25px;
-          font-size: 28px;
-        }
+  .homeLink:hover {
+    color: #bd5410;
+  }
 
-        h2 {
-          margin-top: 32px;
-        }
+  h1 {
+    margin: 10px 0;
+    color: #102a4c;
+    font-size: clamp(27px, 4vw, 36px);
+    font-weight: 850;
+    letter-spacing: -1px;
+  }
 
-        label {
-          display: block;
-          margin-top: 18px;
-          margin-bottom: 7px;
-          font-weight: 600;
-        }
+  h2 {
+    margin: 38px 0 16px;
+    padding-bottom: 13px;
+    border-bottom: 1px solid #e8edf4;
+    color: #102a4c;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -.4px;
+  }
 
-        input, select, textarea {
-          width: 100%;
-          box-sizing: border-box;
-          padding: 13px;
-          border: 1px solid #d5deea;
-          border-radius: 8px;
-          font-size: 15px;
-          background: white;
-          color: #12345a;
-        }
+  h3 {
+    color: #102a4c;
+    font-size: 19px;
+    font-weight: 800;
+  }
 
-        textarea {
-          resize: vertical;
-          font-family: inherit;
-          line-height: 1.5;
-        }
+  p {
+    color: #64748b;
+    line-height: 1.65;
+  }
 
-        button {
-          padding: 12px 18px;
-          background: #1264c0;
-          color: white;
-          border: none;
-          border-radius: 8px;
-          cursor: pointer;
-          font-weight: bold;
-        }
+  label {
+    display: block;
+    margin: 17px 0 8px;
+    color: #344b67;
+    font-size: 13px;
+    font-weight: 750;
+  }
 
-        button:disabled {
-          opacity: .6;
-          cursor: not-allowed;
-        }
+  input, select, textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 13px 14px;
+    border: 1px solid #dce4ef;
+    border-radius: 10px;
+    outline: none;
+    background: #fff;
+    color: #142b49;
+    font: inherit;
+    font-size: 14px;
+    transition: border-color .2s, box-shadow .2s;
+  }
 
-        form button {
-          width: 100%;
-          margin-top: 24px;
-        }
+  input:focus, select:focus, textarea:focus {
+    border-color: #e87520;
+    box-shadow: 0 0 0 3px rgba(232, 117, 32, .12);
+  }
 
-        .dashboardHeader {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 15px;
-          flex-wrap: wrap;
-        }
+  textarea {
+    resize: vertical;
+    font-family: inherit;
+    line-height: 1.5;
+  }
 
-        .dashboardHeader h1 {
-          margin-bottom: 5px;
-        }
+  button {
+    min-height: 43px;
+    padding: 11px 18px;
+    border: 0;
+    border-radius: 10px;
+    background: #e87520;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform .2s, background .2s, box-shadow .2s;
+  }
 
-        .logout {
-          background: #64748b;
-        }
+  button:hover:not(:disabled) {
+    background: #cf5f12;
+    transform: translateY(-1px);
+    box-shadow: 0 5px 14px rgba(232, 117, 32, .2);
+  }
 
-        .stats {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 12px;
-          margin-top: 20px;
-        }
+  button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+  }
 
-        .stats div {
-          background: #edf4fc;
-          padding: 18px;
-          border-radius: 10px;
-        }
+  form button {
+    width: 100%;
+    margin-top: 22px;
+    min-height: 49px;
+  }
 
-        .stats strong, .stats span {
-          display: block;
-        }
+  .dashboardHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+    padding: 26px;
+    margin: 16px 0 30px;
+    border-radius: 18px;
+    background: linear-gradient(120deg, #102a4c, #1d426d);
+    color: white;
+  }
 
-        .stats strong {
-          font-size: 25px;
-        }
+  .dashboardHeader h1 {
+    margin: 0 0 7px;
+    color: white;
+  }
 
-        .stats span {
-          font-size: 13px;
-          margin-top: 5px;
-        }
+  .dashboardHeader p {
+    margin: 0;
+    color: #d5e2f2;
+  }
 
-        .jobStats {
-          grid-template-columns: repeat(3, 1fr);
-        }
+  .logout {
+    background: #fff;
+    color: #102a4c;
+  }
 
-        .item {
-          border: 1px solid #dce5ef;
-          border-radius: 10px;
-          padding: 18px;
-          margin-top: 16px;
-          overflow-wrap: anywhere;
-        }
+  .logout:hover:not(:disabled) {
+    background: #eaf0f7;
+    color: #102a4c;
+  }
 
-        .item h3 {
-          margin-top: 0;
-        }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 15px;
+    margin: 20px 0 25px;
+  }
 
-        .item p {
-          line-height: 1.5;
-        }
+  .stats div {
+    position: relative;
+    overflow: hidden;
+    padding: 23px 20px;
+    border: 1px solid #e7edf5;
+    border-radius: 15px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgba(15, 35, 65, .035);
+  }
 
-        .actions {
-          display: flex;
-          gap: 10px;
-          flex-wrap: wrap;
-          margin-top: 15px;
-        }
+  .stats div::after {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: #e87520;
+    content: "";
+  }
 
-        .reject {
-          background: #dc3545;
-        }
+  .stats strong, .stats span {
+    display: block;
+  }
 
-        .message {
-          margin-top: 20px;
-          color: #1264c0;
-          overflow-wrap: anywhere;
-        }
+  .stats strong {
+    color: #102a4c;
+    font-size: 29px;
+    font-weight: 850;
+    letter-spacing: -.7px;
+  }
 
-        .refreshButton {
-          background: #475569;
-        }
+  .stats span {
+    margin-top: 6px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+  }
 
-        .statusText {
-          font-weight: bold;
-        }
+  .jobStats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 
-        .paymentReference {
-          margin-top: 15px;
-        }
+  .item {
+    margin-top: 16px;
+    padding: 22px;
+    overflow-wrap: anywhere;
+    border: 1px solid #e3eaf3;
+    border-radius: 15px;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(15, 35, 65, .035);
+  }
 
-        .paymentReference button {
-          margin-top: 12px;
-        }
+  .item h3 {
+    margin: 0 0 14px;
+  }
 
-        .paidText {
-          color: #15803d;
-          font-weight: bold;
-        }
+  .item p {
+    margin: 9px 0;
+    font-size: 14px;
+  }
 
-        .rejectedText {
-          color: #dc3545;
-          font-weight: bold;
-        }
+  .item p strong {
+    color: #344b67;
+  }
 
-        .revealedBankDetails {
-          background: #f1f5f9;
-          border: 1px solid #cbd5e1;
-          border-radius: 8px;
-          padding: 10px 14px;
-          margin: 12px 0;
-        }
+  .actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 17px;
+  }
 
-        .revealedBankDetails p {
-          margin: 7px 0;
-        }
+  .reject {
+    background: #dc4444;
+  }
 
-        .revealButton {
-          background: #475569;
-          margin-top: 5px;
-        }
+  .reject:hover:not(:disabled) {
+    background: #b92e2e;
+  }
 
-        .rejectionNoteBox {
-          margin-top: 18px;
-          padding: 14px;
-          background: #fff7f7;
-          border: 1px solid #fecaca;
-          border-radius: 8px;
-        }
+  .message {
+    position: sticky;
+    bottom: 15px;
+    z-index: 5;
+    padding: 14px 17px;
+    border: 1px solid #f4c48e;
+    border-radius: 12px;
+    background: #fff7ed;
+    color: #9a4a0b;
+    font-weight: 700;
+    box-shadow: 0 5px 20px rgba(15, 35, 65, .08);
+    overflow-wrap: anywhere;
+  }
 
-        .rejectionNoteBox label {
-          margin-top: 0;
-        }
+  .refreshButton {
+    background: #102a4c;
+  }
 
-        .requiredText {
-          color: #dc3545;
-          font-size: 12px;
-          font-weight: normal;
-        }
+  .refreshButton:hover:not(:disabled) {
+    background: #1d426d;
+  }
 
-        .adminNote {
-          background: #f1f5f9;
-          border-left: 4px solid #64748b;
-          padding: 10px 14px;
-          margin: 12px 0;
-          border-radius: 5px;
-        }
+  .statusText {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 20px;
+    background: #fff2df;
+    color: #a64b0c;
+    font-size: 11px;
+    font-weight: 850;
+  }
 
-        .adminNote p {
-          margin-bottom: 0;
-        }
+  .paymentReference {
+    margin-top: 18px;
+    padding: 17px;
+    border: 1px solid #dce8f5;
+    border-radius: 12px;
+    background: #f7faff;
+  }
 
-        .withdrawalTimeline {
-          margin-top: 20px;
-          padding: 18px;
-          background: #f8fafc;
-          border: 1px solid #dce5ef;
-          border-radius: 12px;
-        }
+  .paymentReference button {
+    margin-top: 12px;
+  }
 
-        .withdrawalTimeline h4 {
-          margin: 0 0 18px;
-          font-size: 16px;
-          color: #12345a;
-        }
+  .paidText {
+    color: #15803d;
+    font-weight: 800;
+  }
 
-        .timelineStep {
-          display: flex;
-          gap: 13px;
-          position: relative;
-          padding-bottom: 20px;
-        }
+  .rejectedText {
+    color: #dc3545;
+    font-weight: 800;
+  }
 
-        .timelineStep:last-child {
-          padding-bottom: 0;
-        }
+  .revealedBankDetails {
+    margin: 14px 0;
+    padding: 16px;
+    border: 1px solid #f4c48e;
+    border-radius: 12px;
+    background: #fff9f1;
+  }
 
-        .timelineStep:not(:last-child)::before {
-          content: "";
-          position: absolute;
-          left: 14px;
-          top: 30px;
-          bottom: 0;
-          border-left: 2px solid #cbd5e1;
-        }
+  .revealedBankDetails p {
+    margin: 7px 0;
+    color: #344b67;
+  }
 
-        .timelineMarker {
-          width: 30px;
-          height: 30px;
-          min-width: 30px;
-          border-radius: 50%;
-          background: #e2e8f0;
-          color: #475569;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-weight: bold;
-          font-size: 13px;
-          z-index: 1;
-        }
+  .revealButton {
+    margin-top: 8px;
+    background: #102a4c;
+  }
 
-        .timelineDone {
-          background: #dcfce7;
-          color: #166534;
-        }
+  .revealButton:hover:not(:disabled) {
+    background: #1d426d;
+  }
 
-        .timelineContent {
-          padding-top: 5px;
-          min-width: 0;
-        }
+  .rejectionNoteBox {
+    margin-top: 18px;
+    padding: 17px;
+    border: 1px solid #fecaca;
+    border-radius: 12px;
+    background: #fff7f7;
+  }
 
-        .timelineContent strong {
-          font-size: 14px;
-        }
+  .rejectionNoteBox label {
+    margin-top: 0;
+  }
 
-        .timelineContent p {
-          color: #64748b;
-          font-size: 12px;
-          margin: 5px 0;
-        }
+  .requiredText {
+    color: #dc3545;
+    font-size: 12px;
+    font-weight: 500;
+  }
 
-        .timelineCurrent {
-          display: inline-block;
-          margin-top: 5px;
-          color: #1264c0;
-          font-size: 11px;
-          font-weight: bold;
-        }
+  .adminNote {
+    margin: 14px 0;
+    padding: 14px 16px;
+    border-left: 4px solid #e87520;
+    border-radius: 8px;
+    background: #fff8f1;
+  }
 
-        .timelineRejection {
-          padding: 12px;
-          background: #fff1f2;
-          color: #991b1b;
-          border-radius: 8px;
-          margin-top: 8px;
-        }
+  .adminNote p {
+    margin-bottom: 0;
+  }
 
-        .timelineRejection p {
-          margin-bottom: 0;
-          color: #991b1b;
-        }
+  .withdrawalTimeline {
+    margin-top: 20px;
+    padding: 20px;
+    border: 1px solid #e3eaf3;
+    border-radius: 14px;
+    background: #f8fafd;
+  }
 
-        @media (max-width: 500px) {
-          .adminCard {
-            padding: 20px;
-          }
+  .withdrawalTimeline h4 {
+    margin: 0 0 20px;
+    color: #102a4c;
+    font-size: 16px;
+    font-weight: 850;
+  }
 
-          .stats, .jobStats {
-            grid-template-columns: repeat(2, 1fr);
-          }
-        }
-      `}</style>
+  .timelineStep {
+    position: relative;
+    display: flex;
+    gap: 14px;
+    padding-bottom: 22px;
+  }
+
+  .timelineStep:last-child {
+    padding-bottom: 0;
+  }
+
+  .timelineStep:not(:last-child)::before {
+    position: absolute;
+    top: 31px;
+    bottom: 0;
+    left: 14px;
+    border-left: 2px solid #d6e0ed;
+    content: "";
+  }
+
+  .timelineMarker {
+    z-index: 1;
+    display: flex;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  .timelineDone {
+    background: #dcfce7;
+    color: #166534;
+  }
+
+  .timelineContent {
+    min-width: 0;
+    padding-top: 5px;
+  }
+
+  .timelineContent strong {
+    color: #344b67;
+    font-size: 14px;
+  }
+
+  .timelineContent p {
+    margin: 5px 0;
+    color: #64748b;
+    font-size: 12px;
+  }
+
+  .timelineCurrent {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 4px 8px;
+    border-radius: 20px;
+    background: #fff0df;
+    color: #bd5410;
+    font-size: 10px;
+    font-weight: 850;
+  }
+
+  .timelineRejection {
+    margin-top: 9px;
+    padding: 12px;
+    border-radius: 9px;
+    background: #fff1f2;
+    color: #991b1b;
+  }
+
+  .timelineRejection p {
+    margin-bottom: 0;
+    color: #991b1b;
+  }
+
+  @media (max-width: 700px) {
+    .adminPage {
+      padding: 15px 10px 35px;
+    }
+
+    .adminCard {
+      padding: 20px 15px;
+      border-radius: 16px;
+    }
+
+    .dashboardHeader {
+      align-items: flex-start;
+      padding: 21px 17px;
+    }
+
+    .dashboardHeader .logout {
+      width: 100%;
+    }
+
+    .stats, .jobStats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stats div {
+      padding: 17px 14px;
+    }
+
+    .stats strong {
+      font-size: 24px;
+    }
+
+    .item {
+      padding: 17px;
+    }
+
+    .actions button {
+      flex: 1 1 auto;
+    }
+
+    h2 {
+      font-size: 19px;
+    }
+  }
+
+  @media (max-width: 360px) {
+    .stats, .jobStats {
+      grid-template-columns: 1fr;
+    }
+  }
+`}</style>
     </main>
   );
 }
