@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
@@ -39,7 +38,7 @@ type Withdrawal = {
   technician_id: string;
   technician_name: string;
   technician_phone: string;
-  amount: number;
+  amount: number | string;
   currency: string;
   withdrawal_method: string;
   destination: string;
@@ -50,6 +49,106 @@ type Withdrawal = {
   created_at: string;
   processed_at: string | null;
 };
+
+function WithdrawalTimeline({
+  status,
+  createdAt,
+  processedAt,
+  adminNote,
+}: {
+  status: string;
+  createdAt: string;
+  processedAt: string | null;
+  adminNote: string | null;
+}) {
+  const currentStatus = (status || "pending").toLowerCase();
+
+  const stages =
+    currentStatus === "rejected"
+      ? ["pending", "rejected"]
+      : currentStatus === "failed"
+        ? ["pending", "approved", "processing", "failed"]
+        : ["pending", "approved", "processing", "paid"];
+
+  const labels: Record<string, string> = {
+    pending: "Request submitted",
+    approved: "Administrator approved",
+    processing: "Payment processing",
+    paid: "Payment completed",
+    rejected: "Request rejected",
+    failed: "Payment failed",
+  };
+
+  const currentIndex = stages.indexOf(currentStatus);
+
+  function stageDate(stage: string) {
+    if (stage === "pending" && createdAt) {
+      return new Date(createdAt).toLocaleString();
+    }
+
+    if (
+      ["paid", "rejected", "failed"].includes(stage) &&
+      stage === currentStatus &&
+      processedAt
+    ) {
+      return new Date(processedAt).toLocaleString();
+    }
+
+    return "";
+  }
+
+  return (
+    <div className="withdrawalTimeline">
+      <h4>Withdrawal status timeline</h4>
+
+      {stages.map((stage, index) => {
+        const isDone = index <= currentIndex;
+        const isCurrent = stage === currentStatus;
+
+        return (
+          <div className="timelineStep" key={stage}>
+            <div
+              className={`timelineMarker ${
+                isDone ? "timelineDone" : ""
+              }`}
+            >
+              {isDone ? "✓" : index + 1}
+            </div>
+
+            <div className="timelineContent">
+              <strong>{labels[stage] ?? stage}</strong>
+
+              {stageDate(stage) && (
+                <p>{stageDate(stage)}</p>
+              )}
+
+              {isCurrent && (
+                <span className="timelineCurrent">
+                  CURRENT STATUS
+                </span>
+              )}
+
+              {stage === "rejected" &&
+                isCurrent &&
+                adminNote && (
+                  <div className="timelineRejection">
+                    <strong>Reason:</strong>
+                    <p>{adminNote}</p>
+                  </div>
+                )}
+            </div>
+          </div>
+        );
+      })}
+
+      {!stages.includes(currentStatus) && (
+        <p>
+          Current status: <strong>{currentStatus.toUpperCase()}</strong>
+        </p>
+      )}
+    </div>
+  );
+}
 
 export default function AdminPage() {
   const [email, setEmail] = useState("");
@@ -88,11 +187,11 @@ export default function AdminPage() {
       .order("created_at", { ascending: false });
 
     if (error) {
-      setMessage(error.message);
+      setMessage(`Could not load technicians: ${error.message}`);
       return;
     }
 
-    setTechnicians(data ?? []);
+    setTechnicians((data ?? []) as Technician[]);
   }
 
   async function loadJobs() {
@@ -102,11 +201,11 @@ export default function AdminPage() {
       .order("created_at", { ascending: false });
 
     if (error) {
-      setMessage(error.message);
+      setMessage(`Could not load customer jobs: ${error.message}`);
       return;
     }
 
-    setJobs(data ?? []);
+    setJobs((data ?? []) as Job[]);
   }
 
   async function loadWithdrawals() {
@@ -121,7 +220,7 @@ export default function AdminPage() {
 
     setWithdrawals((data ?? []) as Withdrawal[]);
 
-    // Clear revealed bank details whenever the list is refreshed.
+    // Bank details are deliberately hidden again after every refresh.
     setRevealedWithdrawalIds(new Set());
     setRevealedBankDetails({});
   }
@@ -137,9 +236,10 @@ export default function AdminPage() {
   async function verifyAdmin() {
     const {
       data: { user },
+      error: userError,
     } = await supabase.auth.getUser();
 
-    if (!user) {
+    if (userError || !user) {
       setLoggedIn(false);
       setChecking(false);
       return;
@@ -166,7 +266,7 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
-    verifyAdmin();
+    void verifyAdmin();
   }, []);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -175,7 +275,7 @@ export default function AdminPage() {
     setMessage("");
 
     const { error } = await supabase.auth.signInWithPassword({
-      email,
+      email: email.trim(),
       password,
     });
 
@@ -276,9 +376,7 @@ export default function AdminPage() {
     );
 
     if (error) {
-      setMessage(
-        `Could not retrieve bank details: ${error.message}`
-      );
+      setMessage(`Could not retrieve bank details: ${error.message}`);
       return;
     }
 
@@ -310,19 +408,24 @@ export default function AdminPage() {
     withdrawalId: string,
     action: "approve" | "reject" | "processing" | "paid"
   ) {
-    // Require a rejection reason for every rejection action.
     if (action === "reject") {
-      const note = rejectionNotes[withdrawalId]?.trim();
-
-      if (!note) {
-        setMessage("Enter a rejection reason before rejecting this withdrawal.");
-        return;
-      }
+      const note = rejectionNotes[withdrawalId]?.trim() ?? "";
 
       if (note.length < 5) {
-        setMessage("Please provide a more detailed rejection reason (at least 5 characters).");
+        setMessage(
+          "Enter a rejection reason of at least 5 characters before rejecting this withdrawal."
+        );
         return;
       }
+    }
+
+    const reference = transferReferences[withdrawalId]?.trim() ?? "";
+
+    if (action === "paid" && !reference) {
+      setMessage(
+        "Enter the verified bank transfer reference before marking this withdrawal as paid."
+      );
+      return;
     }
 
     setWithdrawalActionId(withdrawalId);
@@ -350,16 +453,6 @@ export default function AdminPage() {
           { p_withdrawal_id: withdrawalId }
         );
       } else {
-        const reference =
-          transferReferences[withdrawalId]?.trim();
-
-        if (!reference) {
-          setMessage(
-            "Enter the verified bank transfer reference before marking this withdrawal as paid."
-          );
-          return;
-        }
-
         result = await supabase.rpc(
           "complete_technician_withdrawal",
           {
@@ -376,7 +469,8 @@ export default function AdminPage() {
 
       const successMessages = {
         approve: "Withdrawal approved successfully.",
-        reject: "Withdrawal rejected. The reason was saved and reserved funds were released.",
+        reject:
+          "Withdrawal rejected. The reason was saved and reserved funds were released.",
         processing: "Withdrawal moved into processing.",
         paid: "Payment recorded successfully.",
       };
@@ -445,12 +539,20 @@ export default function AdminPage() {
     }
   }
 
-  function formatAmount(amount: number, currency: string) {
-    return new Intl.NumberFormat("en-NG", {
-      style: "currency",
-      currency: currency || "NGN",
-      maximumFractionDigits: 2,
-    }).format(Number(amount));
+  function formatAmount(amount: number | string, currency: string) {
+    const numericAmount = Number(amount);
+
+    if (!Number.isFinite(numericAmount)) return "Amount unavailable";
+
+    try {
+      return new Intl.NumberFormat("en-NG", {
+        style: "currency",
+        currency: currency || "NGN",
+        maximumFractionDigits: 2,
+      }).format(numericAmount);
+    } catch {
+      return `${currency || "NGN"} ${numericAmount.toLocaleString("en-NG")}`;
+    }
   }
 
   async function handleLogout() {
@@ -497,6 +599,7 @@ export default function AdminPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Admin email"
+                autoComplete="username"
               />
 
               <label>Password</label>
@@ -506,6 +609,7 @@ export default function AdminPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Admin password"
+                autoComplete="current-password"
               />
 
               <button type="submit" disabled={loading}>
@@ -537,7 +641,7 @@ export default function AdminPage() {
               <div>
                 <strong>
                   {technicians.filter(
-                    (t) => t.status === "pending"
+                    (t) => t.status.toLowerCase() === "pending"
                   ).length}
                 </strong>
                 <span>Pending</span>
@@ -546,7 +650,7 @@ export default function AdminPage() {
               <div>
                 <strong>
                   {technicians.filter(
-                    (t) => t.status === "approved"
+                    (t) => t.status.toLowerCase() === "approved"
                   ).length}
                 </strong>
                 <span>Approved</span>
@@ -587,14 +691,11 @@ export default function AdminPage() {
                     <strong>Status:</strong> {tech.status}
                   </p>
 
-                  {tech.status === "pending" && (
+                  {tech.status.toLowerCase() === "pending" && (
                     <div className="actions">
                       <button
                         onClick={() =>
-                          updateTechnicianStatus(
-                            tech.id,
-                            "approved"
-                          )
+                          updateTechnicianStatus(tech.id, "approved")
                         }
                       >
                         Approve
@@ -603,10 +704,7 @@ export default function AdminPage() {
                       <button
                         className="reject"
                         onClick={() =>
-                          updateTechnicianStatus(
-                            tech.id,
-                            "rejected"
-                          )
+                          updateTechnicianStatus(tech.id, "rejected")
                         }
                       >
                         Reject
@@ -628,7 +726,7 @@ export default function AdminPage() {
               <div>
                 <strong>
                   {jobs.filter(
-                    (j) => j.status === "pending"
+                    (j) => j.status.toLowerCase() === "pending"
                   ).length}
                 </strong>
                 <span>Pending</span>
@@ -637,7 +735,7 @@ export default function AdminPage() {
               <div>
                 <strong>
                   {jobs.filter(
-                    (j) => j.status === "assigned"
+                    (j) => j.status.toLowerCase() === "assigned"
                   ).length}
                 </strong>
                 <span>Assigned</span>
@@ -646,7 +744,7 @@ export default function AdminPage() {
               <div>
                 <strong>
                   {jobs.filter(
-                    (j) => j.status === "in_progress"
+                    (j) => j.status.toLowerCase() === "in_progress"
                   ).length}
                 </strong>
                 <span>In Progress</span>
@@ -655,7 +753,7 @@ export default function AdminPage() {
               <div>
                 <strong>
                   {jobs.filter(
-                    (j) => j.status === "completed"
+                    (j) => j.status.toLowerCase() === "completed"
                   ).length}
                 </strong>
                 <span>Completed</span>
@@ -664,7 +762,7 @@ export default function AdminPage() {
               <div>
                 <strong>
                   {jobs.filter(
-                    (j) => j.status === "cancelled"
+                    (j) => j.status.toLowerCase() === "cancelled"
                   ).length}
                 </strong>
                 <span>Cancelled</span>
@@ -695,7 +793,7 @@ export default function AdminPage() {
                   </p>
                   <p>
                     <strong>Status:</strong>{" "}
-                    {job.status.replace("_", " ")}
+                    {job.status.replaceAll("_", " ")}
                   </p>
 
                   <label>Assign an approved technician</label>
@@ -706,13 +804,12 @@ export default function AdminPage() {
                       assignTechnician(job.id, e.target.value)
                     }
                   >
-                    <option value="">
-                      No technician assigned
-                    </option>
+                    <option value="">No technician assigned</option>
 
                     {technicians
                       .filter(
-                        (tech) => tech.status === "approved"
+                        (tech) =>
+                          tech.status.toLowerCase() === "approved"
                       )
                       .map((tech) => (
                         <option key={tech.id} value={tech.id}>
@@ -760,7 +857,7 @@ export default function AdminPage() {
               <div>
                 <strong>
                   {withdrawals.filter(
-                    (w) => w.status === "pending"
+                    (w) => w.status.toLowerCase() === "pending"
                   ).length}
                 </strong>
                 <span>Pending</span>
@@ -769,7 +866,7 @@ export default function AdminPage() {
               <div>
                 <strong>
                   {withdrawals.filter(
-                    (w) => w.status === "paid"
+                    (w) => w.status.toLowerCase() === "paid"
                   ).length}
                 </strong>
                 <span>Paid</span>
@@ -790,6 +887,7 @@ export default function AdminPage() {
               <p>No withdrawal requests found.</p>
             ) : (
               withdrawals.map((withdrawal) => {
+                const status = withdrawal.status.toLowerCase();
                 const isRevealed =
                   revealedWithdrawalIds.has(withdrawal.id);
 
@@ -797,8 +895,7 @@ export default function AdminPage() {
                   revealedBankDetails[withdrawal.id];
 
                 const canReject =
-                  withdrawal.status === "pending" ||
-                  withdrawal.status === "approved";
+                  status === "pending" || status === "approved";
 
                 return (
                   <div
@@ -868,7 +965,7 @@ export default function AdminPage() {
                     <p>
                       <strong>Status:</strong>{" "}
                       <span className="statusText">
-                        {withdrawal.status.toUpperCase()}
+                        {status.toUpperCase()}
                       </span>
                     </p>
 
@@ -878,6 +975,13 @@ export default function AdminPage() {
                         withdrawal.created_at
                       ).toLocaleString()}
                     </p>
+
+                    <WithdrawalTimeline
+                      status={withdrawal.status}
+                      createdAt={withdrawal.created_at}
+                      processedAt={withdrawal.processed_at}
+                      adminNote={withdrawal.admin_note}
+                    />
 
                     {withdrawal.admin_note && (
                       <div className="adminNote">
@@ -897,7 +1001,10 @@ export default function AdminPage() {
                       <div className="rejectionNoteBox">
                         <label>
                           Rejection reason
-                          <span className="requiredText"> (required before rejecting)</span>
+                          <span className="requiredText">
+                            {" "}
+                            (required before rejecting)
+                          </span>
                         </label>
 
                         <textarea
@@ -914,7 +1021,7 @@ export default function AdminPage() {
                       </div>
                     )}
 
-                    {withdrawal.status === "pending" && (
+                    {status === "pending" && (
                       <div className="actions">
                         <button
                           disabled={
@@ -927,7 +1034,9 @@ export default function AdminPage() {
                             )
                           }
                         >
-                          Approve
+                          {withdrawalActionId === withdrawal.id
+                            ? "Please wait..."
+                            : "Approve"}
                         </button>
 
                         <button
@@ -947,7 +1056,7 @@ export default function AdminPage() {
                       </div>
                     )}
 
-                    {withdrawal.status === "approved" && (
+                    {status === "approved" && (
                       <div className="actions">
                         <button
                           disabled={
@@ -980,7 +1089,7 @@ export default function AdminPage() {
                       </div>
                     )}
 
-                    {withdrawal.status === "processing" && (
+                    {status === "processing" && (
                       <div className="paymentReference">
                         <label>
                           Verified bank transfer reference
@@ -1016,15 +1125,21 @@ export default function AdminPage() {
                       </div>
                     )}
 
-                    {withdrawal.status === "paid" && (
+                    {status === "paid" && (
                       <p className="paidText">
                         Payment recorded as paid.
                       </p>
                     )}
 
-                    {withdrawal.status === "rejected" && (
+                    {status === "rejected" && (
                       <p className="rejectedText">
                         This withdrawal was rejected.
+                      </p>
+                    )}
+
+                    {status === "failed" && (
+                      <p className="rejectedText">
+                        This withdrawal payment failed.
                       </p>
                     )}
                   </div>
@@ -1034,7 +1149,7 @@ export default function AdminPage() {
           </>
         )}
 
-        {message && <p className="message">{message}</p>}
+        {message && <p className="message" role="status">{message}</p>}
       </div>
 
       <style jsx>{`
@@ -1189,6 +1304,7 @@ export default function AdminPage() {
         .message {
           margin-top: 20px;
           color: #1264c0;
+          overflow-wrap: anywhere;
         }
 
         .refreshButton {
@@ -1262,6 +1378,96 @@ export default function AdminPage() {
 
         .adminNote p {
           margin-bottom: 0;
+        }
+
+        .withdrawalTimeline {
+          margin-top: 20px;
+          padding: 18px;
+          background: #f8fafc;
+          border: 1px solid #dce5ef;
+          border-radius: 12px;
+        }
+
+        .withdrawalTimeline h4 {
+          margin: 0 0 18px;
+          font-size: 16px;
+          color: #12345a;
+        }
+
+        .timelineStep {
+          display: flex;
+          gap: 13px;
+          position: relative;
+          padding-bottom: 20px;
+        }
+
+        .timelineStep:last-child {
+          padding-bottom: 0;
+        }
+
+        .timelineStep:not(:last-child)::before {
+          content: "";
+          position: absolute;
+          left: 14px;
+          top: 30px;
+          bottom: 0;
+          border-left: 2px solid #cbd5e1;
+        }
+
+        .timelineMarker {
+          width: 30px;
+          height: 30px;
+          min-width: 30px;
+          border-radius: 50%;
+          background: #e2e8f0;
+          color: #475569;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-weight: bold;
+          font-size: 13px;
+          z-index: 1;
+        }
+
+        .timelineDone {
+          background: #dcfce7;
+          color: #166534;
+        }
+
+        .timelineContent {
+          padding-top: 5px;
+          min-width: 0;
+        }
+
+        .timelineContent strong {
+          font-size: 14px;
+        }
+
+        .timelineContent p {
+          color: #64748b;
+          font-size: 12px;
+          margin: 5px 0;
+        }
+
+        .timelineCurrent {
+          display: inline-block;
+          margin-top: 5px;
+          color: #1264c0;
+          font-size: 11px;
+          font-weight: bold;
+        }
+
+        .timelineRejection {
+          padding: 12px;
+          background: #fff1f2;
+          color: #991b1b;
+          border-radius: 8px;
+          margin-top: 8px;
+        }
+
+        .timelineRejection p {
+          margin-bottom: 0;
+          color: #991b1b;
         }
 
         @media (max-width: 500px) {
