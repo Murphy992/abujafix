@@ -42,6 +42,16 @@ type WalletSummary = {
   total_earnings?: number;
 };
 
+type Notification = {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  is_read: boolean;
+  created_at: string;
+  related_job_id: string | null;
+};
+
 const C = {
   navy: "#102a43",
   navy2: "#183b56",
@@ -296,6 +306,8 @@ export default function TechnicianDashboardPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [availableJobs, setAvailableJobs] = useState<Job[]>([]);
   const [withdrawalHistory, setWithdrawalHistory] = useState<Withdrawal[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const [availableEarnings, setAvailableEarnings] = useState(0);
   const [pendingEarnings, setPendingEarnings] = useState(0);
@@ -388,6 +400,41 @@ export default function TechnicianDashboardPage() {
     }
   }, []);
 
+  const loadNotifications = useCallback(async (userId: string) => {
+    const { data, error } = await supabase
+      .from("notifications")
+      .select("id, title, message, type, is_read, created_at, related_job_id")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(20);
+
+    if (error) throw error;
+    setNotifications((data || []) as Notification[]);
+  }, []);
+
+  async function markNotificationRead(notificationId: string) {
+    const { error } = await supabase.rpc("mark_notification_read", {
+      p_notification_id: notificationId,
+    });
+
+    if (error) {
+      showError(`Unable to mark notification as read: ${error.message}`);
+      return;
+    }
+
+    setNotifications((current) =>
+      current.map((notification) =>
+        notification.id === notificationId
+          ? { ...notification, is_read: true }
+          : notification
+      )
+    );
+  }
+
+  const unreadNotifications = notifications.filter(
+    (notification) => !notification.is_read
+  ).length;
+
   const refreshDashboard = useCallback(async () => {
     if (!technician) return;
 
@@ -415,6 +462,7 @@ export default function TechnicianDashboardPage() {
 
   useEffect(() => {
     let active = true;
+    let notificationTimer: ReturnType<typeof setInterval> | undefined;
 
     async function loadDashboard() {
       setLoading(true);
@@ -429,6 +477,21 @@ export default function TechnicianDashboardPage() {
           router.replace("/technician-login");
           return;
         }
+
+        // Notifications are separate from the main dashboard load, so a
+        // notification read error will not prevent jobs or wallet data loading.
+        try {
+          await loadNotifications(authData.user.id);
+        } catch (notificationError) {
+          console.error("Unable to load technician notifications:", notificationError);
+        }
+
+        notificationTimer = setInterval(() => {
+          if (!active) return;
+          loadNotifications(authData.user.id).catch((notificationError) => {
+            console.error("Unable to refresh technician notifications:", notificationError);
+          });
+        }, 30000);
 
         const { data: profile, error: profileError } = await supabase
           .from("technicians")
@@ -493,8 +556,16 @@ export default function TechnicianDashboardPage() {
 
     return () => {
       active = false;
+      if (notificationTimer) clearInterval(notificationTimer);
     };
-  }, [router, loadJobs, loadAvailableJobs, loadWallet, loadWithdrawalHistory]);
+  }, [
+    router,
+    loadJobs,
+    loadAvailableJobs,
+    loadWallet,
+    loadWithdrawalHistory,
+    loadNotifications,
+  ]);
 
   async function submitWithdrawal() {
     setErrorMessage("");
@@ -737,7 +808,158 @@ export default function TechnicianDashboardPage() {
             </span>
           </div>
 
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}`}
+                aria-expanded={notificationsOpen}
+                style={{
+                  ...styles.button,
+                  ...styles.lightButton,
+                  position: "relative",
+                  paddingRight: 19,
+                }}
+                onClick={() => setNotificationsOpen((open) => !open)}
+              >
+                🔔 Notifications
+                {unreadNotifications > 0 && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: -8,
+                      right: -7,
+                      minWidth: 20,
+                      height: 20,
+                      padding: "0 5px",
+                      borderRadius: 20,
+                      display: "grid",
+                      placeItems: "center",
+                      background: "#dc2626",
+                      color: "#fff",
+                      fontSize: 11,
+                      fontWeight: 800,
+                      border: "2px solid #fff",
+                    }}
+                  >
+                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                  </span>
+                )}
+              </button>
+
+              {notificationsOpen && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "calc(100% + 10px)",
+                    right: 0,
+                    width: 350,
+                    maxWidth: "85vw",
+                    maxHeight: 420,
+                    overflowY: "auto",
+                    background: "#fff",
+                    color: C.text,
+                    border: `1px solid ${C.border}`,
+                    borderRadius: 14,
+                    boxShadow: "0 14px 35px rgba(15,23,42,.22)",
+                    zIndex: 100,
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: "14px 16px",
+                      borderBottom: `1px solid ${C.border}`,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 10,
+                    }}
+                  >
+                    <strong style={{ color: C.navy }}>Notifications</strong>
+                    <span style={{ color: C.muted, fontSize: 12 }}>
+                      {unreadNotifications} unread
+                    </span>
+                  </div>
+
+                  {notifications.length === 0 ? (
+                    <p style={{ padding: "8px 16px", color: C.muted, fontSize: 13 }}>
+                      You have no notifications yet.
+                    </p>
+                  ) : (
+                    notifications.map((notification) => (
+                      <button
+                        type="button"
+                        key={notification.id}
+                        onClick={() => {
+                          if (!notification.is_read) {
+                            void markNotificationRead(notification.id);
+                          }
+                          setNotificationsOpen(false);
+                        }}
+                        style={{
+                          display: "block",
+                          width: "100%",
+                          textAlign: "left",
+                          padding: "13px 16px",
+                          border: 0,
+                          borderBottom: `1px solid ${C.border}`,
+                          background: notification.is_read ? "#fff" : "#fff7ed",
+                          color: C.text,
+                          cursor: notification.is_read ? "default" : "pointer",
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 10,
+                          }}
+                        >
+                          <strong style={{ fontSize: 13, color: C.navy }}>
+                            {notification.title}
+                          </strong>
+                          {!notification.is_read && (
+                            <span
+                              aria-label="Unread"
+                              style={{
+                                width: 8,
+                                height: 8,
+                                flex: "0 0 8px",
+                                borderRadius: "50%",
+                                background: C.orange,
+                              }}
+                            />
+                          )}
+                        </span>
+                        <span
+                          style={{
+                            display: "block",
+                            marginTop: 5,
+                            fontSize: 12,
+                            lineHeight: 1.5,
+                            color: "#475569",
+                          }}
+                        >
+                          {notification.message}
+                        </span>
+                        <span
+                          style={{
+                            display: "block",
+                            marginTop: 7,
+                            fontSize: 10,
+                            color: C.muted,
+                          }}
+                        >
+                          {new Date(notification.created_at).toLocaleString()}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
             <button
               style={{ ...styles.button, ...styles.lightButton }}
               onClick={refreshDashboard}
@@ -1137,3 +1359,4 @@ export default function TechnicianDashboardPage() {
     </main>
   );
 }
+ 
